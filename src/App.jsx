@@ -12466,7 +12466,10 @@ function TgHowTo({game,uid,open,setOpen}){
     <>Points: <b>1</b> per call, <b>1</b> per contact, <b>5</b> per appointment set, <b>10</b> per appointment done.</>,
     <>The car's speed is <b>points per team member</b>, so a smaller team can beat a bigger one.</>,
     <>The <b>first car across the finish line</b> wins the week. If nobody gets there, the best pace when the week closes wins.</>,
-    <>Go past the finish line and you start lap 2. The race starts fresh every Monday.</>,
+    <>Keep going after the finish line and your team starts <b>lap 2, then lap 3, and so on</b>. There is no limit. Every completed lap gets a 🏁 celebration, and the <b>Lap log</b> shows who powered it.</>,
+    <>Open <b>Sponsors</b> to see who on each team is scoring and how their points add up. Tap a team, then tap a name. Only people with points show.</>,
+    <>The race starts fresh every Monday.</>,
+    <>This game runs on the <b>honor system</b>. Please be honest with your results in the Scorecard.</>,
   ];
   return <div style={{background:"#f0fdf4",border:"2px solid #86efac",borderRadius:14,padding:"14px 16px",marginBottom:14}}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
@@ -12628,16 +12631,26 @@ function RaceGame({data,colors,finishPer,readOnly=false,canReset=false,myTeam=nu
       let cur=snap.exists()?snap.data():{};
       if(cur.week!==week) cur={week,laps:{},log:[],lastLap:null};
       const laps={...(cur.laps||{})};let log=(cur.log||[]).slice();let last=cur.lastLap||null;let changed=false;
+      const snaps={...(cur.snaps||{})};
+      const allPeople=[...(data.admins||[]),...(data.trainers||[]),...(data.reps||[])];
+      const ptsOf=(id)=>Math.max(0,tgRacePts(tgRaceCounts(data,id,week))-((baseline&&baseline[id])||0));
+      const nameOf=(id)=>{const p=allPeople.find(x=>x.id===id);return p?tgShortName(p.name):"Someone";};
       teams.forEach(t=>{
         const done=Math.floor(t.frac+1e-9);const had=laps[t.admin.id]||0;
         if(done>had){
           const iso=new Date().toISOString();
-          for(let n=had+1;n<=done;n++) log.unshift({adminId:t.admin.id,label:t.label,lap:n,at:iso});
-          laps[t.admin.id]=done;last={adminId:t.admin.id,label:t.label,lap:done,from:had+1,at:iso};changed=true;
+          // Who powered this lap: each person's points since the last lap was recorded (or since the start / reset)
+          const nowPts={};t.ids.forEach(id=>{nowPts[id]=ptsOf(id);});
+          const prev=snaps[t.admin.id];
+          let by=null;
+          if(prev||had===0) by=t.ids.map(id=>({n:nameOf(id),p:nowPts[id]-((prev&&prev[id])||0)})).filter(x=>x.p>0).sort((a,b)=>b.p-a.p).slice(0,8);
+          for(let n=had+1;n<=done;n++) log.unshift({adminId:t.admin.id,label:t.label,lap:n,at:iso,by});
+          snaps[t.admin.id]=nowPts;
+          laps[t.admin.id]=done;last={adminId:t.admin.id,label:t.label,lap:done,from:had+1,at:iso,by};changed=true;
         }
       });
       if(!changed) return;
-      tx.set(ref,{...cur,week,laps,log:log.slice(0,60),lastLap:last});
+      tx.set(ref,{...cur,week,laps,snaps,log:log.slice(0,60),lastLap:last});
     }).catch(e=>console.warn("lap save failed",e));
   },[lapSig,raceDoc&&raceDoc.week,raceDoc&&JSON.stringify(raceDoc.laps||{}),readOnly]);
   // Confetti + banner for everyone watching when a lap is completed
@@ -12689,12 +12702,14 @@ function RaceGame({data,colors,finishPer,readOnly=false,canReset=false,myTeam=nu
     {lapBanner&&<div style={{background:"linear-gradient(135deg,#111827,#374151)",color:"white",borderRadius:16,padding:16,textAlign:"center",marginBottom:14,fontWeight:800,fontSize:20,border:"3px solid #fbbf24"}}>
       🏁 {lapBanner.label} {(lapBanner.from&&lapBanner.from<lapBanner.lap)?`completed laps ${lapBanner.from}–${lapBanner.lap}!`:`completed lap ${lapBanner.lap}!`} 🏁
       <div style={{fontSize:13,fontWeight:600,marginTop:2,opacity:.9}}>{lapBanner.lap>=3?"On fire! 🔥":"Keep those wheels turning!"}</div>
+      {lapBanner.by&&lapBanner.by.length>0&&<div style={{fontSize:13,fontWeight:700,marginTop:6,color:"#fde68a"}}>Powered by {lapBanner.by.slice(0,3).map(b=>b.n+" ("+b.p+")").join(", ")}{lapBanner.by.length>3?" and "+(lapBanner.by.length-3)+" more":""}</div>}
     </div>}
     <div style={{...card,marginBottom:14}}>
       <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:8}}>
         <div style={{fontSize:16,fontWeight:800,color:C.text}}>🏁 Team Race · {fmt(mon)} – {fmt(sun)}</div>
         <div style={{fontSize:12,color:C.textMid}}>Finish line: {finishPer} points per team member</div>
       </div>
+      <div style={{fontSize:12,color:C.textMid,marginBottom:8}}>🤝 This game runs on the honor system. Please be honest with your results in the Scorecard.</div>
       {canReset&&!readOnly&&<div style={{marginBottom:10}}>
         {!confirmReset?<button onClick={()=>{setConfirmReset(true);setResetMsg("");}} style={{padding:"8px 14px",borderRadius:10,border:`1px solid ${C.border}`,background:"white",color:C.textMid,fontSize:13,fontWeight:800,cursor:"pointer"}}>🔄 Reset race</button>
         :<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:12,padding:"12px 14px"}}>
@@ -12734,7 +12749,7 @@ function RaceGame({data,colors,finishPer,readOnly=false,canReset=false,myTeam=nu
     {lapLog.length>0&&<div style={{...card,marginTop:14}}>
       <div style={{fontSize:14,fontWeight:800,color:C.text,marginBottom:8}}>🏁 Lap log this week</div>
       {lapLog.slice(0,10).map((x,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",gap:10,padding:"7px 0",borderTop:i?`1px solid ${C.border}`:"none",fontSize:13,color:C.text}}>
-        <div><b>{x.label}</b> completed lap {x.lap}</div><span style={{color:C.textLight,fontSize:12}}>{tgAgo(x.at)}</span>
+        <div><b>{x.label}</b> completed lap {x.lap}{x.by&&x.by.length>0&&<div style={{fontSize:12,color:C.textMid,marginTop:2}}>🤝 Powered by {x.by.slice(0,3).map(b=>b.n+" ("+b.p+" pts)").join(", ")}{x.by.length>3?" and "+(x.by.length-3)+" more":""}</div>}</div><span style={{color:C.textLight,fontSize:12,whiteSpace:"nowrap"}}>{tgAgo(x.at)}</span>
       </div>)}
     </div>}
   </div>;
