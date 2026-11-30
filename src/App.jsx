@@ -12500,11 +12500,96 @@ function tgRaceTeams(data,week,base,wantMap){
     reps.forEach(r=>{const t=trainers.find(x=>x.id===r.trainerId);const aid=(t&&t.adminId)||r.adminId;if(aid===a.id) memberIds.push(r.id);});
     const assigned=memberIds.length;
     const ids=[a.id,...memberIds];
-    return {admin:a,assigned,members:ids.length,points:ids.reduce((s,id)=>s+pts(id),0)};
+    return {admin:a,assigned,members:ids.length,ids,points:ids.reduce((s,id)=>s+pts(id),0)};
   }).filter(t=>t.assigned>0);
 }
 
-function RaceGame({data,colors,finishPer,readOnly=false,canReset=false}){
+// Per-person scorecard counts for the race (same rules the car uses). day = one date string, or omitted for the whole week.
+function tgRaceCounts(data,uid,week,day){
+  const cats=getEffectiveCommitmentCategories(data);
+  const w=((data.scorecards||{})[uid]||{})[week]||{};
+  const days=w.days||{};const all=Object.keys(days);
+  const out={};
+  ["calls","contacts","apptSet","apptDone"].forEach(key=>{
+    if(!day&&all.length===0){out[key]=Number(w[key])||0;return;}
+    const list=day?all.filter(d=>d===day):all;
+    const cat=cats.find(c=>c.key===key);
+    out[key]=list.reduce((s,d)=>s+((cat&&!cat.manual)?((getAutoActuals(data,uid,d)||{})[key]||0):(Number(days[d]&&days[d].actual&&days[d].actual[key])||0)),0);
+  });
+  return out;
+}
+const tgRacePts=(c)=>(c.calls||0)+(c.contacts||0)+(c.apptSet||0)*5+(c.apptDone||0)*10;
+
+// "Sponsors": who on each admin's team is moving the car, with a drop-down per person.
+function RaceSponsors({data,teams,week,baseline,catBase,myTeam,card}){
+  const today=useLocalToday();
+  const [range,setRange]=useState("today");
+  const [openTeams,setOpenTeams]=useState(()=>myTeam?{[myTeam]:true}:{});
+  const [openPeople,setOpenPeople]=useState({});
+  const people={};
+  (data.admins||[]).forEach(x=>{people[x.id]={name:x.name,role:"Admin"};});
+  (data.trainers||[]).forEach(x=>{people[x.id]={name:x.name,role:"Trainer"};});
+  (data.reps||[]).forEach(x=>{people[x.id]={name:x.name,role:"Rep"};});
+  const rowsFor=(t)=>t.ids.map(id=>{
+    const p=people[id]||{name:"Unknown",role:"Rep"};
+    let c,pts,approx=false;
+    if(range==="today"){c=tgRaceCounts(data,id,week,today);pts=tgRacePts(c);}
+    else{
+      c=tgRaceCounts(data,id,week);
+      const raw=tgRacePts(c);
+      if(baseline){
+        pts=Math.max(0,raw-(baseline[id]||0));
+        const cb=catBase&&catBase[id];
+        if(cb){const adj={};Object.keys(c).forEach(k=>{adj[k]=Math.max(0,c[k]-(cb[k]||0));});c=adj;}
+        else if((baseline[id]||0)>0) approx=true;
+      }else pts=raw;
+    }
+    return {id,name:tgShortName(p.name),role:p.role,c,pts,approx};
+  }).sort((a,b)=>b.pts-a.pts||a.name.localeCompare(b.name));
+  const data2=teams.map(t=>{const rows=rowsFor(t);return {t,rows,total:rows.reduce((s,r)=>s+r.pts,0)};});
+  const seg=(k,l)=><button onClick={()=>setRange(k)} style={{border:"none",background:range===k?"white":"none",color:range===k?C.teal:C.textMid,fontWeight:700,fontSize:12,padding:"6px 12px",borderRadius:6,cursor:"pointer",boxShadow:range===k?"0 1px 3px rgba(0,0,0,0.12)":"none"}}>{l}</button>;
+  return <div style={{...card,marginTop:14}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:4}}>
+      <div style={{fontSize:14,fontWeight:800,color:C.text}}>🤝 Sponsors</div>
+      <div style={{display:"inline-flex",background:C.surface,borderRadius:8,padding:3}}>{seg("today","Today")}{seg("week","This week")}</div>
+    </div>
+    <div style={{fontSize:12,color:C.textMid,marginBottom:10,lineHeight:1.5}}>Everyone on each team who is moving the car. Tap a team, then tap a name to see their numbers. 1 point per call, 1 per contact, 5 per appointment set, 10 per appointment done.</div>
+    {data2.map(({t,rows,total})=>{
+      const open=!!openTeams[t.admin.id];const max=Math.max(1,...rows.map(r=>r.pts));
+      return <div key={t.admin.id} style={{border:`1px solid ${C.border}`,borderRadius:12,marginBottom:8,overflow:"hidden"}}>
+        <div onClick={()=>setOpenTeams(o=>({...o,[t.admin.id]:!o[t.admin.id]}))} style={{display:"flex",alignItems:"center",gap:10,padding:"11px 12px",cursor:"pointer",background:"white"}}>
+          <span style={{width:12,height:12,borderRadius:"50%",background:t.color,flexShrink:0}}/>
+          <span style={{fontWeight:800,fontSize:14,color:C.text,flex:1,minWidth:0}}>{t.label}{myTeam&&t.admin.id===myTeam&&<span style={{marginLeft:8,fontSize:11,fontWeight:800,background:"#fef3c7",color:"#92400e",borderRadius:6,padding:"2px 7px"}}>YOUR TEAM</span>}</span>
+          <span style={{fontSize:13,color:C.textMid,whiteSpace:"nowrap"}}><b style={{color:C.text,fontSize:15}}>{total}</b> pts · {rows.length}</span>
+          <span style={{color:C.textLight,fontSize:12,transform:open?"rotate(180deg)":"none"}}>▼</span>
+        </div>
+        {open&&<div style={{borderTop:`1px solid ${C.border}`,background:"#fcfcfd",padding:"4px 10px 8px"}}>
+          {rows.map((r,i)=>{
+            const k=t.admin.id+"_"+r.id;const po=!!openPeople[k];
+            const ini=r.name.split(" ").map(w=>w.charAt(0)).join("").slice(0,2).toUpperCase();
+            return <div key={r.id} style={{borderTop:i?`1px solid ${C.border}`:"none"}}>
+              <div onClick={()=>setOpenPeople(o=>({...o,[k]:!o[k]}))} style={{display:"flex",alignItems:"center",gap:9,padding:"9px 2px",cursor:"pointer"}}>
+                <span style={{width:28,height:28,borderRadius:"50%",background:r.pts?t.color:"#cbd5e1",color:"white",fontSize:11,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{ini}</span>
+                <span style={{fontSize:13.5,fontWeight:700,color:C.text,flex:1,minWidth:0}}>{r.name}<span style={{fontSize:11,fontWeight:600,color:C.textLight,marginLeft:6}}>{r.role}</span></span>
+                <span style={{flex:"0 0 70px",height:6,background:"#eceff3",borderRadius:4,overflow:"hidden",display:dv("none","block")}}><span style={{display:"block",height:"100%",width:Math.round(r.pts/max*100)+"%",background:t.color,borderRadius:4}}/></span>
+                <span style={{fontSize:13,fontWeight:r.pts?800:600,color:r.pts?C.text:C.textLight,minWidth:54,textAlign:"right"}}>{r.pts} pts</span>
+                <span style={{color:C.textLight,fontSize:11,transform:po?"rotate(180deg)":"none"}}>▼</span>
+              </div>
+              {po&&<div style={{padding:"0 2px 10px 37px"}}>
+                {r.approx?<div style={{fontSize:12,color:C.textMid,lineHeight:1.5}}>Points since the race was reset. The breakdown isn't available for this reset. It will show in full after the next one.</div>
+                :<div style={{display:"grid",gridTemplateColumns:dv("repeat(2,1fr)","repeat(4,1fr)"),gap:6}}>
+                  {[["Calls",r.c.calls,r.c.calls],["Contacts",r.c.contacts,r.c.contacts],["Appts set",r.c.apptSet,r.c.apptSet*5],["Appts done",r.c.apptDone,r.c.apptDone*10]].map(x=><div key={x[0]} style={{background:"white",border:`1px solid ${C.border}`,borderRadius:8,padding:"6px 8px",fontSize:11,color:C.textMid}}>{x[0]}<b style={{display:"block",fontSize:15,color:C.text}}>{x[1]}</b><span style={{color:C.teal,fontWeight:700}}>{x[2]} pts</span></div>)}
+                </div>}
+              </div>}
+            </div>;
+          })}
+        </div>}
+      </div>;
+    })}
+  </div>;
+}
+
+function RaceGame({data,colors,finishPer,readOnly=false,canReset=false,myTeam=null}){
   const week=getWeekStart();
   const [raceDoc,setRaceDoc]=useState(null);
   const [lapBanner,setLapBanner]=useState(null);
@@ -12523,7 +12608,9 @@ function RaceGame({data,colors,finishPer,readOnly=false,canReset=false}){
     setResetMsg("");
     try{
       const all=tgRaceTeams(data,week,null,true);
-      await setDoc(doc(db,"teamGames","race"),{week,laps:{},log:[],lastLap:null,baseline:all,resetAt:new Date().toISOString()});
+      const catBase={};
+      [...admins,...(data.trainers||[]),...(data.reps||[])].forEach(x=>{catBase[x.id]=tgRaceCounts(data,x.id,week);});
+      await setDoc(doc(db,"teamGames","race"),{week,laps:{},log:[],lastLap:null,baseline:all,catBase,resetAt:new Date().toISOString()});
       setConfirmReset(false);setLapBanner(null);setResetMsg("✓ Race reset. Every car is back at the starting line.");
     }catch(e){console.warn("race reset failed",e);setResetMsg("⚠️ Didn't reset. Check your connection and try again.");}
   };
@@ -12642,6 +12729,7 @@ function RaceGame({data,colors,finishPer,readOnly=false,canReset=false}){
         <div style={{fontWeight:900,color:C.text}}>{Math.round(t.frac*100)}%</div>
       </div>)}
     </div>}
+    {teams.length>0&&<RaceSponsors data={data} teams={teams} week={week} baseline={baseline} catBase={(raceDoc&&raceDoc.week===week&&raceDoc.catBase)||null} myTeam={myTeam} card={card}/>}
     {lapLog.length>0&&<div style={{...card,marginTop:14}}>
       <div style={{fontSize:14,fontWeight:800,color:C.text,marginBottom:8}}>🏁 Lap log this week</div>
       {lapLog.slice(0,10).map((x,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",gap:10,padding:"7px 0",borderTop:i?`1px solid ${C.border}`:"none",fontSize:13,color:C.text}}>
@@ -12988,7 +13076,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false}){
       <button onClick={()=>{const nv=!howOpen;setHowOpen(nv);if(!nv) tgHowSet(game,uid,true);else tgHowSet(game,uid,false);}} aria-label="How to play" title="How to play" style={{background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontWeight:900,fontSize:16,cursor:"pointer"}}>?</button>
     </div>
     <TgHowTo game={game} uid={uid} open={howOpen} setOpen={setHowOpen}/>
-    {game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}
+    {game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}
   </div>;
 }
 
