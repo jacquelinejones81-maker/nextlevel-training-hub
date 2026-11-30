@@ -12545,7 +12545,7 @@ function RaceSponsors({data,teams,week,baseline,catBase,myTeam,card}){
       }else pts=raw;
     }
     return {id,name:tgShortName(p.name),role:p.role,c,pts,approx};
-  }).sort((a,b)=>b.pts-a.pts||a.name.localeCompare(b.name));
+  }).filter(r=>r.pts>0).sort((a,b)=>b.pts-a.pts||a.name.localeCompare(b.name));
   const data2=teams.map(t=>{const rows=rowsFor(t);return {t,rows,total:rows.reduce((s,r)=>s+r.pts,0)};});
   const seg=(k,l)=><button onClick={()=>setRange(k)} style={{border:"none",background:range===k?"white":"none",color:range===k?C.teal:C.textMid,fontWeight:700,fontSize:12,padding:"6px 12px",borderRadius:6,cursor:"pointer",boxShadow:range===k?"0 1px 3px rgba(0,0,0,0.12)":"none"}}>{l}</button>;
   return <div style={{...card,marginTop:14}}>
@@ -12553,17 +12553,18 @@ function RaceSponsors({data,teams,week,baseline,catBase,myTeam,card}){
       <div style={{fontSize:14,fontWeight:800,color:C.text}}>🤝 Sponsors</div>
       <div style={{display:"inline-flex",background:C.surface,borderRadius:8,padding:3}}>{seg("today","Today")}{seg("week","This week")}</div>
     </div>
-    <div style={{fontSize:12,color:C.textMid,marginBottom:10,lineHeight:1.5}}>Everyone on each team who is moving the car. Tap a team, then tap a name to see their numbers. 1 point per call, 1 per contact, 5 per appointment set, 10 per appointment done.</div>
+    <div style={{fontSize:12,color:C.textMid,marginBottom:10,lineHeight:1.5}}>Only people who have scored show up here. Tap a team, then tap a name to see their numbers. 1 point per call, 1 per contact, 5 per appointment set, 10 per appointment done.</div>
     {data2.map(({t,rows,total})=>{
       const open=!!openTeams[t.admin.id];const max=Math.max(1,...rows.map(r=>r.pts));
       return <div key={t.admin.id} style={{border:`1px solid ${C.border}`,borderRadius:12,marginBottom:8,overflow:"hidden"}}>
         <div onClick={()=>setOpenTeams(o=>({...o,[t.admin.id]:!o[t.admin.id]}))} style={{display:"flex",alignItems:"center",gap:10,padding:"11px 12px",cursor:"pointer",background:"white"}}>
           <span style={{width:12,height:12,borderRadius:"50%",background:t.color,flexShrink:0}}/>
           <span style={{fontWeight:800,fontSize:14,color:C.text,flex:1,minWidth:0}}>{t.label}{myTeam&&t.admin.id===myTeam&&<span style={{marginLeft:8,fontSize:11,fontWeight:800,background:"#fef3c7",color:"#92400e",borderRadius:6,padding:"2px 7px"}}>YOUR TEAM</span>}</span>
-          <span style={{fontSize:13,color:C.textMid,whiteSpace:"nowrap"}}><b style={{color:C.text,fontSize:15}}>{total}</b> pts · {rows.length}</span>
+          <span style={{fontSize:13,color:C.textMid,whiteSpace:"nowrap"}}><b style={{color:C.text,fontSize:15}}>{total}</b> pts · {rows.length} sponsor{rows.length===1?"":"s"}</span>
           <span style={{color:C.textLight,fontSize:12,transform:open?"rotate(180deg)":"none"}}>▼</span>
         </div>
         {open&&<div style={{borderTop:`1px solid ${C.border}`,background:"#fcfcfd",padding:"4px 10px 8px"}}>
+          {rows.length===0&&<div style={{fontSize:13,color:C.textLight,padding:"10px 2px"}}>{range==="today"?"No points yet today.":"No points yet this week."}</div>}
           {rows.map((r,i)=>{
             const k=t.admin.id+"_"+r.id;const po=!!openPeople[k];
             const ini=r.name.split(" ").map(w=>w.charAt(0)).join("").slice(0,2).toUpperCase();
