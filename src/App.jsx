@@ -12462,8 +12462,9 @@ function TgHowTo({game,uid,open,setOpen}){
     <>The mountain <b>resets every Monday</b>. Reach the Peak to join the <b>Peak Club</b> 👑.</>,
   ]:[
     <>Every admin's team has <b>a car on the track</b>.</>,
-    <>You don't have to do anything extra. <b>Your scorecard moves your team's car</b>: calls, contacts, appointments set and appointments done.</>,
-    <>Points: <b>1</b> per call, <b>1</b> per contact, <b>5</b> per appointment set, <b>10</b> per appointment done.</>,
+    <>You don't have to do anything extra. <b>Your Scorecard moves your team's car</b>: calls, contacts, appointments set and appointments done.</>,
+    <><b>Life Apps and investments</b> are entered in the <b>Production tab</b>, not the Scorecard. Log them there and they count for the race too. <b>Recruits</b> count automatically when a new rep is added to your team, so there is nothing to enter.</>,
+    <>Points: <b>1</b> per call, <b>1</b> per contact, <b>5</b> per appointment set, <b>10</b> per appointment done, <b>20</b> per Life App, <b>20</b> per investment, <b>20</b> per recruit.</>,
     <>The car's speed is <b>points per team member</b>, so a smaller team can beat a bigger one.</>,
     <>The <b>first car across the finish line</b> wins the week. If nobody gets there, the best pace when the week closes wins.</>,
     <>Keep going after the finish line and your team starts <b>lap 2, then lap 3, and so on</b>. There is no limit. Every completed lap gets a 🏁 celebration, and the <b>Lap log</b> shows who powered it.</>,
@@ -12482,18 +12483,8 @@ function TgHowTo({game,uid,open,setOpen}){
 
 function tgRaceTeams(data,week,base,wantMap){
   const admins=data.admins||[],trainers=data.trainers||[],reps=(data.reps||[]).filter(r=>!r.inactive);
-  const cats=getEffectiveCommitmentCategories(data);
-  const total=(uid,key)=>{
-    const w=((data.scorecards||{})[uid]||{})[week]||{};
-    const days=w.days||{};const list=Object.keys(days);
-    if(list.length>0){
-      const cat=cats.find(c=>c.key===key);
-      if(cat&&!cat.manual) return list.reduce((s,d)=>s+((getAutoActuals(data,uid,d)||{})[key]||0),0);
-      return list.reduce((s,d)=>s+(Number(days[d].actual&&days[d].actual[key])||0),0);
-    }
-    return Number(w[key])||0;
-  };
-  const rawPts=(uid)=>total(uid,"calls")*1+total(uid,"contacts")*1+total(uid,"apptSet")*5+total(uid,"apptDone")*10;
+  // Points come from tgRaceCounts + tgRacePts, so the cars, Sponsors and lap log always agree
+  const rawPts=(uid)=>tgRacePts(tgRaceCounts(data,uid,week));
   if(wantMap){const m={};[...admins,...trainers,...(data.reps||[])].forEach(x=>{m[x.id]=rawPts(x.id);});return m;}
   // A reset stores everyone's points at that moment; the race only counts points earned since then
   const pts=(uid)=>Math.max(0,rawPts(uid)-((base&&base[uid])||0));
@@ -12519,9 +12510,28 @@ function tgRaceCounts(data,uid,week,day){
     const cat=cats.find(c=>c.key===key);
     out[key]=list.reduce((s,d)=>s+((cat&&!cat.manual)?((getAutoActuals(data,uid,d)||{})[key]||0):(Number(days[d]&&days[d].actual&&days[d].actual[key])||0)),0);
   });
+  const pr=tgRaceProd(data,uid,week,day);
+  out.lifeApps=pr.lifeApps;out.investments=pr.investments;out.recruits=pr.recruits;
   return out;
 }
-const tgRacePts=(c)=>(c.calls||0)+(c.contacts||0)+(c.apptSet||0)*5+(c.apptDone||0)*10;
+// Points per activity. Change a number here to change how much it is worth in the race.
+const TG_RACE_PTS={call:1,contact:1,apptSet:5,apptDone:10,lifeApp:20,investment:20,recruit:20};
+const tgRacePts=(c)=>(c.calls||0)*TG_RACE_PTS.call+(c.contacts||0)*TG_RACE_PTS.contact+(c.apptSet||0)*TG_RACE_PTS.apptSet+(c.apptDone||0)*TG_RACE_PTS.apptDone+(c.lifeApps||0)*TG_RACE_PTS.lifeApp+(c.investments||0)*TG_RACE_PTS.investment+(c.recruits||0)*TG_RACE_PTS.recruit;
+// Life Apps, Investments and Recruits come from what people log in the Hub (not the scorecard days),
+// so they count on the day they were logged even if that day has no scorecard entry.
+function tgRaceDates(week){const out=[];const d=new Date(week+"T00:00:00");for(let i=0;i<7;i++){const x=new Date(d);x.setDate(d.getDate()+i);out.push(localDateStr(x));}return out;}
+function tgRaceProd(data,uid,week,day){
+  const myProd=(data.myProduction||{})[uid]||{};
+  const person=findPersonRecord(data,uid);
+  const invArr=(myProd.investments&&myProd.investments.length>0)?myProd.investments:((person&&person.investments)||[]);
+  let lifeApps=0,recruits=0,investments=0;
+  (day?[day]:tgRaceDates(week)).forEach(d=>{
+    const a=getAutoActuals(data,uid,d);
+    lifeApps+=a.lifeApps||0;recruits+=a.recruits||0;
+    investments+=invArr.filter(i=>i.date===d).length;
+  });
+  return {lifeApps,investments,recruits};
+}
 
 // "Sponsors": who on each admin's team is moving the car, with a drop-down per person.
 function RaceSponsors({data,teams,week,baseline,catBase,myTeam,card}){
@@ -12556,7 +12566,7 @@ function RaceSponsors({data,teams,week,baseline,catBase,myTeam,card}){
       <div style={{fontSize:14,fontWeight:800,color:C.text}}>🤝 Sponsors</div>
       <div style={{display:"inline-flex",background:C.surface,borderRadius:8,padding:3}}>{seg("today","Today")}{seg("week","This week")}</div>
     </div>
-    <div style={{fontSize:12,color:C.textMid,marginBottom:10,lineHeight:1.5}}>Only people who have scored show up here. Tap a team, then tap a name to see their numbers. 1 point per call, 1 per contact, 5 per appointment set, 10 per appointment done.</div>
+    <div style={{fontSize:12,color:C.textMid,marginBottom:10,lineHeight:1.5}}>Only people who have scored show up here. Tap a team, then tap a name to see their numbers. 1 point per call, 1 per contact, 5 per appointment set, 10 per appointment done, 20 per Life App, 20 per investment, 20 per recruit.</div>
     {data2.map(({t,rows,total})=>{
       const open=!!openTeams[t.admin.id];const max=Math.max(1,...rows.map(r=>r.pts));
       return <div key={t.admin.id} style={{border:`1px solid ${C.border}`,borderRadius:12,marginBottom:8,overflow:"hidden"}}>
@@ -12582,7 +12592,7 @@ function RaceSponsors({data,teams,week,baseline,catBase,myTeam,card}){
               {po&&<div style={{padding:"0 2px 10px 37px"}}>
                 {r.approx?<div style={{fontSize:12,color:C.textMid,lineHeight:1.5}}>Points since the race was reset. The breakdown isn't available for this reset. It will show in full after the next one.</div>
                 :<div style={{display:"grid",gridTemplateColumns:dv("repeat(2,1fr)","repeat(4,1fr)"),gap:6}}>
-                  {[["Calls",r.c.calls,r.c.calls],["Contacts",r.c.contacts,r.c.contacts],["Appts set",r.c.apptSet,r.c.apptSet*5],["Appts done",r.c.apptDone,r.c.apptDone*10]].map(x=><div key={x[0]} style={{background:"white",border:`1px solid ${C.border}`,borderRadius:8,padding:"6px 8px",fontSize:11,color:C.textMid}}>{x[0]}<b style={{display:"block",fontSize:15,color:C.text}}>{x[1]}</b><span style={{color:C.teal,fontWeight:700}}>{x[2]} pts</span></div>)}
+                  {[["Calls",r.c.calls,r.c.calls*TG_RACE_PTS.call],["Contacts",r.c.contacts,r.c.contacts*TG_RACE_PTS.contact],["Appts set",r.c.apptSet,r.c.apptSet*TG_RACE_PTS.apptSet],["Appts done",r.c.apptDone,r.c.apptDone*TG_RACE_PTS.apptDone],["Life Apps",r.c.lifeApps||0,(r.c.lifeApps||0)*TG_RACE_PTS.lifeApp],["Investments",r.c.investments||0,(r.c.investments||0)*TG_RACE_PTS.investment],["Recruits",r.c.recruits||0,(r.c.recruits||0)*TG_RACE_PTS.recruit]].map(x=><div key={x[0]} style={{background:"white",border:`1px solid ${C.border}`,borderRadius:8,padding:"6px 8px",fontSize:11,color:C.textMid}}>{x[0]}<b style={{display:"block",fontSize:15,color:C.text}}>{x[1]}</b><span style={{color:C.teal,fontWeight:700}}>{x[2]} pts</span></div>)}
                 </div>}
               </div>}
             </div>;
