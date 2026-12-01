@@ -2405,7 +2405,7 @@ function RepView({rep,data,onUpdate,onUpdateData,readOnly,isOwnView=false,onOpen
     {tab==="liveobjections"&&<LiveObjectionQueuePage onNav={setTab}/>}
     {tab==="prospecting"&&<ProspectingPage data={data} onUpdate={onUpdateData||(() => {})} userRole="rep"/>}
     {tab==="planner"&&<DailyPlanner session={{id:rep.id,role:"rep"}} db={db}/>}
-    {tab==="teamgames"&&<TeamGames session={{id:rep.id,name:rep.name,role:"rep"}} data={data} db={db} readOnly={!isOwnView||readOnly}/>}
+    {tab==="teamgames"&&<TeamGames session={{id:rep.id,name:rep.name,role:"rep"}} data={data} db={db} readOnly={!isOwnView||readOnly} onUpdateData={onUpdateData}/>}
       </div>
     </div>
   </div>;
@@ -12456,7 +12456,8 @@ function TgHowTo({game,uid,open,setOpen}){
   ]:game==="monopoly"?[
     <>Everyone plays on <b>one board</b> of Kansas City properties. Your token shows where you are, in your team's color. <b>Everybody starts at START</b> every Monday.</>,
     <>Everything you log earns <b>moves</b>: <b>Life App 3</b>, <b>Investment 5</b>, <b>Recruit 2</b> (added automatically when a new rep joins your team), <b>every 10 calls 1</b>, <b>every 10 contacts 1</b>, <b>appointment set 1</b>, <b>appointment done 1</b>. A die 🎲 rolls and your token hops that many squares.</>,
-    <>Life Apps and Investments come from the <b>Production tab</b>. Calls, contacts and appointments come from your <b>Scorecard</b>. If you take an entry off or lower a number, your token <b>walks back</b>.</>,
+    <>Log <b>appointments set</b>, <b>appointments done</b>, <b>calls</b> and <b>contacts</b> right on the game board: tap <b>+1 appt set</b> or <b>+1 appt done</b>, or type how many calls or contacts you made and tap the button. It saves to your <b>Scorecard</b>, so it's the same count in both places. Numbers you log in the Scorecard move your token too, even if you never open the game.</>,
+    <>Type your <b>total</b> and your token moves all at once, like 27 calls = 2 moves (the other 7 count toward your next move) and 30 calls = 3 moves. Only the <b>last square</b> counts. <b>Life Apps and Investments</b> come from the Production tab. If you lower a number in your Scorecard, your token <b>walks back</b>.</>,
     <>Land on an <b>open property</b> and you buy it. A <b>Life App</b> also builds a <b>house</b> 🏠 (up to 4), and an <b>Investment</b> or <b>Recruit</b> builds a <b>hotel</b> 🏨 on your properties.</>,
     <>If someone from <b>another team</b> lands on your property they pay you <b>rent</b>: $50, plus $25 per house, or $150 with a hotel. Teammates pay nothing. Nobody can lose a property.</>,
     <>Nobody can ever go <b>below $0</b>. Rent and fines only take what a player has, and net worth never shows as a negative number.</>,
@@ -13102,17 +13103,32 @@ function tgMonoEvents(data,week){
       if(!r.date||!dset.has(r.date)||realNames.has((r.name||"").trim().toLowerCase())) return;
       evs.push({k:"rec",u:p.id,key:"rec:log:"+p.id+":"+(r.id!=null?r.id:i),ts:ts(r.id,r.date)});
     });
-    // Scorecard
-    const wkc=tgRaceCounts(data,p.id,week);
-    const perDay=dates.map(d=>tgRaceCounts(data,p.id,week,d));
+    // Scorecard (calls, contacts, appointments). One count: what someone logs on the game board is saved into their
+    // Scorecard for today, so the Scorecard and the game always show the same numbers. The scorecard only keeps day totals,
+    // so the game also remembers each thing it logged (days[date].gameLog) so a typed total, like 27 calls, moves the
+    // token all at once and only the last square counts. Anything added with the Scorecard's own +1 button moves one at a time.
+    const days=((((data.scorecards||{})[p.id]||{})[week])||{}).days||{};
+    const noDays=Object.keys(days).length===0;
+    const wkc=noDays?tgRaceCounts(data,p.id,week):null;
     [["calls","calls"],["contacts","cont"],["apptSet","set"],["apptDone","done"]].forEach(([cat,k])=>{
-      let counts=perDay.map(c=>Number(c[cat])||0);
-      if(counts.reduce((a,b)=>a+b,0)===0&&(Number(wkc[cat])||0)>0) counts=dates.map((_,i)=>i===0?Number(wkc[cat]):0);
-      if(k==="calls"||k==="cont"){
-        let tot=0;
-        counts.forEach((n,i)=>{const before=Math.floor(tot/10);tot+=n;const after=Math.min(Math.floor(tot/10),300);
-          for(let b=before+1;b<=after;b++) evs.push({k,u:p.id,key:k+":"+p.id+":"+b,ts:Date.parse(dates[i]+"T12:00:00")+b});});
-      }else counts.forEach((n,i)=>{for(let j=1;j<=Math.min(n,60);j++) evs.push({k,u:p.id,key:k+":"+p.id+":"+dates[i]+":"+j,ts:Date.parse(dates[i]+"T12:00:00")+j});});
+      const big=(k==="calls"||k==="cont");let tot=0;
+      dates.forEach((d,di)=>{
+        let T=0,log=[];
+        if(noDays){if(di===0) T=Number(wkc[cat])||0;}
+        else{const day=days[d];T=Number(day&&day.actual&&day.actual[cat])||0;log=((day&&day.gameLog)||{})[cat]||[];}
+        T=Math.max(0,Math.min(Math.floor(T),3000));if(!T) return;
+        const noon=Date.parse(d+"T12:00:00");let left=T,j=0;
+        log.forEach(en=>{
+          const n=Math.min(Math.max(0,Math.floor(Number(en.n))||0),left);if(n<=0) return;left-=n;j++;
+          const t0=Number(en.id)>1e12?Number(en.id):noon+j;
+          if(big){const b0=Math.floor(tot/10);tot+=n;const m=Math.floor(tot/10)-b0;if(m>0) evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":g"+en.id,m,n,ts:t0});}
+          else evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":g"+en.id,m:n,n,ts:t0});
+        });
+        for(let i=1;i<=left;i++){
+          if(big){const b0=Math.floor(tot/10);tot+=1;if(Math.floor(tot/10)>b0) evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":s"+tot,m:1,ts:noon+500+tot});}
+          else evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":s"+i,m:1,ts:noon+500+i});
+        }
+      });
     });
   });
   (data.reps||[]).forEach(r=>{
@@ -13150,8 +13166,8 @@ function tgMonoRun(data,week){
   const hotel=(p)=>{let b=null;p.props.forEach(q=>{if(!q.hotel&&(!b||q.h>=b.h)) b=q;});if(b){b.hotel=true;return b;}return null;};
   const pay=(p,amt)=>Math.min(amt,Math.max(0,tgMonoWorth(p))); // nobody can go below $0
   evs.forEach(ev=>{
-    const p=P(ev.u);const m=TG_MONO_MOVES[ev.k];
-    p.counts[ev.k]++;p.entries++;p.moves+=m;
+    const p=P(ev.u);const m=ev.m!=null?ev.m:TG_MONO_MOVES[ev.k];
+    p.counts[ev.k]+=(ev.k==='app'||ev.k==='inv'||ev.k==='rec')?1:m;p.entries++;p.moves+=m;
     const notes=[],tags=[],path=[];let jailed=false,claimed=null;
     const note=(t,tag)=>{notes.push(t);if(tag&&tags.indexOf(tag)<0) tags.push(tag);};
     const from=p.pos;
@@ -13229,7 +13245,7 @@ function tgMonoRun(data,week){
 const tgMonoPosMap=(run)=>{const m={};Object.values(run.players).forEach(p=>{m[p.u]=p.pos;});return m;};
 const tgMonoDiceFor=(m)=>{const a=[];let left=m;while(left>0){const d=Math.min(6,left);a.push(d);left-=d;}return a;};
 
-function MonopolyGame({data,colors={},readOnly=false,me=null}){
+function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null}){
   useLocalToday();
   const week=getWeekStart();
   const admins=data.admins||[];
@@ -13245,6 +13261,25 @@ function MonopolyGame({data,colors={},readOnly=false,me=null}){
   const [openP,setOpenP]=useState({});
   const [picked,setPicked]=useState(null);
   const [openT,setOpenT]=useState(null);
+  const [qty,setQty]=useState("");
+  // Logging from the board writes into the person's own Scorecard for today (the same place the Scorecard tab saves to)
+  const catOn=new Set(getEffectiveCommitmentCategories(data).map(c=>c.key));
+  const canLog=!!(me&&onUpdateData&&!readOnly&&catOn.has("apptSet"));
+  const logAdd=(cat,n)=>{
+    n=Math.max(0,Math.min(1000,Math.floor(Number(n))||0));
+    if(!n||!canLog||!catOn.has(cat)) return;
+    const wk=getWeekStart(),today=localDateStr();
+    const all=data.scorecards||{},mine=all[me]||{},wkRec=mine[wk]||{contacts:0,apptSet:0,apptDone:0,days:{}};
+    const days=wkRec.days||{},te=days[today]||{committed:{},actual:{}};
+    const cur=Number((te.actual||{})[cat])||0;
+    // keep the game's own record tidy so it never adds up to more than the Scorecard number
+    let left=cur;const keep=[];
+    (((te.gameLog||{})[cat])||[]).forEach(en=>{const x=Math.min(Number(en.n)||0,left);if(x>0){keep.push({id:en.id,n:x});left-=x;}});
+    keep.push({id:Date.now()+Math.floor(Math.random()*500),n});
+    const newDay={...te,actual:{...(te.actual||{}),[cat]:cur+n},gameLog:{...(te.gameLog||{}),[cat]:keep}};
+    onUpdateData({...data,scorecards:{...all,[me]:{...mine,[wk]:{...wkRec,days:{...days,[today]:newDay}}}}});
+  };
+  const myWeek=me?tgRaceCounts(data,me,week):null;
   const seen=useRef(null),queue=useRef([]),busy=useRef(false),alive=useRef(true),lastMoves=useRef({});
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const people={};
@@ -13267,7 +13302,7 @@ function MonopolyGame({data,colors={},readOnly=false,me=null}){
     }
     const faces=tgMonoDiceFor(e.m);
     setPos(e.u,e.from);
-    const who=nameOf(e.u),sub=(TG_MONO_ICON[e.k]||"")+" "+(TG_MONO_LABEL[e.k]||"");
+    const who=nameOf(e.u),sub=(TG_MONO_ICON[e.k]||"")+" "+((e.k==="calls"||e.k==="cont")?(e.n||10)+" "+(e.k==="calls"?"calls":"contacts"):(TG_MONO_LABEL[e.k]||""));
     for(let i=0;i<7;i++){setMv({e,who,sub,dice:faces.map(()=>1+Math.floor(Math.random()*6)),roll:true,landed:false});if(!await wait(110)) return;}
     setMv({e,who,sub,dice:faces,roll:false,txt:"+"+e.m+" move"+(e.m>1?"s":""),landed:false});if(!await wait(750)) return;
     for(const idx of e.path){setPos(e.u,idx);if(!await wait(190)) return;}
@@ -13324,7 +13359,8 @@ function MonopolyGame({data,colors={},readOnly=false,me=null}){
   const mon=new Date(week+"T00:00:00");const sun=new Date(mon);sun.setDate(mon.getDate()+6);
   const fmt=(d)=>d.toLocaleDateString(undefined,{month:"short",day:"numeric"});
   const card={background:"white",border:`1px solid ${C.border}`,borderRadius:16,padding:dv(14,18),marginBottom:14};
-  const lineOf=(e)=>`${TG_MONO_ICON[e.k]||""} ${nameOf(e.u)} · ${TG_MONO_LABEL[e.k]} → ${e.m} move${e.m>1?"s":""}`;
+  const evLabel=(e)=>(e.k==="calls"||e.k==="cont")?(e.n||10)+" "+(e.k==="calls"?"calls":"contacts"):TG_MONO_LABEL[e.k];
+  const lineOf=(e)=>`${TG_MONO_ICON[e.k]||""} ${nameOf(e.u)} · ${evLabel(e)} → ${e.m} move${e.m>1?"s":""}`;
   const css=`
   .tgm-board{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(7,1fr);gap:3px;background:#cde8d4;border:3px solid #166534;border-radius:12px;padding:3px;aspect-ratio:1/1;width:100%}
   .tgm-sq{background:#fbfaf3;border:1px solid #9ca3af;border-radius:4px;position:relative;display:flex;flex-direction:column;overflow:hidden;font-size:clamp(7px,1.45vw,11px);line-height:1.15;text-align:center;min-width:0;cursor:pointer}
@@ -13448,12 +13484,25 @@ function MonopolyGame({data,colors={},readOnly=false,me=null}){
               {mv.txt&&<div style={{fontSize:"clamp(16px,4.2vw,28px)",fontWeight:900,color:"#166534",lineHeight:1.1}}>{mv.txt}</div>}
             </>:<div style={{fontSize:"clamp(9px,1.8vw,13px)",color:C.textMid,padding:"6px 4px"}}>{run.events.length===0?"No moves yet this week. Every Life App, appointment, call and contact moves you.":"Every thing you log moves you. Land on an open property to buy it."}</div>}
           </div>
-          <div style={{marginTop:"auto",background:"#fff",borderRadius:8,padding:"clamp(4px,1vw,8px)",fontSize:"clamp(8px,1.6vw,12px)",lineHeight:1.5,color:C.textMid,textAlign:"center"}}>
+          {canLog?<div style={{marginTop:"auto",background:"#fff",borderRadius:8,padding:"clamp(4px,1vw,8px)",display:"flex",flexDirection:"column",gap:"clamp(3px,.8vw,6px)"}}>
+            <div style={{fontSize:"clamp(9px,1.7vw,12px)",fontWeight:800,color:"#166534",textAlign:"center"}}>➕ Log what you did · saves to your Scorecard</div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"clamp(2px,.6vw,4px)"}}>
+              {catOn.has("apptSet")&&<button onClick={()=>logAdd("apptSet",1)} style={{border:`1.5px solid ${C.border}`,background:"#fff",borderRadius:7,padding:"clamp(2px,.6vw,5px) 0",cursor:"pointer",fontSize:"clamp(13px,3vw,20px)",lineHeight:1.1}}>📅<div style={{fontSize:"clamp(7px,1.3vw,10px)",fontWeight:800,color:"#166534"}}>+1 appt set</div></button>}
+              {catOn.has("apptDone")&&<button onClick={()=>logAdd("apptDone",1)} style={{border:`1.5px solid ${C.border}`,background:"#fff",borderRadius:7,padding:"clamp(2px,.6vw,5px) 0",cursor:"pointer",fontSize:"clamp(13px,3vw,20px)",lineHeight:1.1}}>✅<div style={{fontSize:"clamp(7px,1.3vw,10px)",fontWeight:800,color:"#166534"}}>+1 appt done</div></button>}
+            </div>
+            {(catOn.has("calls")||catOn.has("contacts"))&&<div style={{display:"flex",gap:"clamp(2px,.6vw,4px)"}}>
+              <input type="number" min="1" value={qty} placeholder="#" onChange={e=>setQty(e.target.value)} style={{width:"26%",minWidth:0,padding:"clamp(2px,.6vw,5px)",fontSize:"clamp(10px,1.9vw,13px)",borderRadius:6,border:`1px solid ${C.border}`,boxSizing:"border-box"}}/>
+              {catOn.has("calls")&&<button onClick={()=>{logAdd("calls",qty);setQty("");}} style={{flex:1,border:`1.5px solid ${C.border}`,background:"#fff",borderRadius:7,fontSize:"clamp(8px,1.6vw,12px)",fontWeight:800,cursor:"pointer",padding:"0 2px"}}>📱 calls</button>}
+              {catOn.has("contacts")&&<button onClick={()=>{logAdd("contacts",qty);setQty("");}} style={{flex:1,border:`1.5px solid ${C.border}`,background:"#fff",borderRadius:7,fontSize:"clamp(8px,1.6vw,12px)",fontWeight:800,cursor:"pointer",padding:"0 2px"}}>📞 contacts</button>}
+            </div>}
+            {myWeek&&<div style={{fontSize:"clamp(7px,1.3vw,10px)",color:C.textLight,textAlign:"center"}}>Your week: {myWeek.calls} calls · {myWeek.contacts} contacts · {myWeek.apptSet} set · {myWeek.apptDone} done</div>}
+          </div>:<div style={{marginTop:"auto",background:"#fff",borderRadius:8,padding:"clamp(4px,1vw,8px)",fontSize:"clamp(8px,1.6vw,12px)",lineHeight:1.5,color:C.textMid,textAlign:"center"}}>
             <b style={{color:"#166534"}}>Moves:</b> 🛡️ Life App 3 · 📈 Investment 5 · 🤝 Recruit 2<br/>📅 Appt set 1 · ✅ Appt done 1 · 📱 10 calls 1 · 📞 10 contacts 1
-          </div>
+          </div>}
           {banner&&<div className="tgm-ban">{banner.cop&&<div className="tgm-cop">👮</div>}<div style={{fontSize:"clamp(22px,6vw,40px)",fontWeight:900,color:"#fbbf24"}}>{banner.t}</div><div style={{fontSize:"clamp(11px,2.4vw,16px)",marginTop:4}}>{banner.s}</div></div>}
         </div>
       </div>
+      {canLog&&<div style={{fontSize:11.5,color:C.textMid,marginTop:6,lineHeight:1.5}}><b>Moves:</b> 🛡️ Life App 3 · 📈 Investment 5 · 🤝 Recruit 2 · 📅 Appt set 1 · ✅ Appt done 1 · 📱 every 10 calls 1 · 📞 every 10 contacts 1</div>}
       <div style={{fontSize:11.5,color:C.textLight,marginTop:6}}>Tap any property to see who owns it and what's built on it. The small initials on a tile are the owner's.</div>
       {pk!==null&&<div style={{border:"2px solid #bfdbfe",background:"#eff6ff",borderRadius:12,padding:"10px 12px",marginTop:10,fontSize:13,lineHeight:1.55,color:C.text}}>
         <div style={{fontWeight:800,fontSize:14,marginBottom:4}}><span style={{display:"inline-block",width:11,height:11,borderRadius:2,background:TG_MONO_COL[TG_MONO_SQ[pk].g],marginRight:6}}/>{TG_MONO_SQ[pk].n}</div>
@@ -13474,7 +13523,7 @@ function MonopolyGame({data,colors={},readOnly=false,me=null}){
 }
 // ── END TEAM MONOPOLY ──
 
-function TeamGames({session,data,db:dbProp,readOnly=false}){
+function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
   const st=useTgSettings();
   const game=tgGameOf(st);
   const uid=session?.id;
@@ -13554,7 +13603,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false}){
       <button onClick={()=>{const nv=!howOpen;setHowOpen(nv);if(!nv) tgHowSet(game,uid,true);else tgHowSet(game,uid,false);}} aria-label="How to play" title="How to play" style={{background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontWeight:900,fontSize:16,cursor:"pointer"}}>?</button>
     </div>
     <TgHowTo game={game} uid={uid} open={howOpen} setOpen={setHowOpen}/>
-    {game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}
+    {game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}
   </div>;
 }
 
@@ -14666,7 +14715,7 @@ export default function App() {
     if(section==="commitmentcats"&&(session.role==="admin"||session.role==="superadmin")) return <CommitmentCategoryEditor data={data} onUpdate={upd}/>;
     if(section==="checklisteditor"&&(session.role==="admin"||session.role==="superadmin")) return <ChecklistEditor data={data} onUpdate={upd}/>;
     if(section==="announcements"&&(session.role==="admin"||session.role==="superadmin")) return <AnnouncementsEditor data={data} onUpdate={upd} session={session}/>;
-    if(section==="teamgames") return <TeamGames session={session} data={data} db={db}/>;
+    if(section==="teamgames") return <TeamGames session={session} data={data} db={db} onUpdateData={upd}/>;
     if(section==="myprofile") return <MyProfilePage session={session} data={data} onUpdate={upd}/>;
     if(section==="mytasks") return <MyTasksPage session={session} data={data} onUpdate={upd}/>;
     if(section==="prospects") return <ProspectsPage session={session} data={data} onUpdate={upd}/>;
