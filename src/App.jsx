@@ -2363,8 +2363,8 @@ function RepView({rep,data,onUpdate,onUpdateData,readOnly,isOwnView=false,onOpen
     {tab==="ftprofile"&&rep.fieldTrainerGranted&&<MyProfilePage session={{id:rep.id,name:rep.name,role:"rep"}} data={data} onUpdate={onUpdateData||(()=>{})}/>}
     {tab==="milestones"&&<RepExtras rep={rep} onUpdate={(u)=>onUpdate(rep.id,u)} onUpdateData={onUpdateData||null} readOnly={readOnly} data={data} isOwnView={isOwnView}/>}
     {tab==="leadlink"&&<div>
-      <div style={{fontSize:13,color:C.textMid,marginBottom:14}}>Your personal MoneyMap link. Share it with anyone to start a financial conversation.</div>
-      <MyLeadLink name={rep.name} data={data} onUpdate={onUpdate} personId={rep.id}/>
+      <div style={{fontSize:13,color:C.textMid,marginBottom:14}}>Your personal links. Share them with anyone to start a financial conversation.</div>
+      {SHOW_MONEYMAP_LINK&&<MyLeadLink name={rep.name} data={data} onUpdate={onUpdate} personId={rep.id}/>}
       <MyDimeLeadLink name={rep.name} data={data} onUpdate={onUpdate} personId={rep.id}/>
       <MyRule72LeadLink name={rep.name} data={data} onUpdate={onUpdate} personId={rep.id}/>
       {(data.repShareableLinks||[]).length>0&&<div style={{marginTop:16}}>
@@ -9162,8 +9162,8 @@ function LeadLinkPage({session,data,onUpdate}) {
 
   return <div>
     <div style={{fontSize:dv(17,22),fontWeight:700,color:C.text,marginBottom:4}}>My Lead Link</div>
-    <div style={{fontSize:13,color:C.textMid,marginBottom:16}}>Your personal MoneyMap link. Share it with anyone to start a financial conversation.</div>
-    <MyLeadLink name={session.name} data={data} onUpdate={onUpdate} personId={session.id}/>
+    <div style={{fontSize:13,color:C.textMid,marginBottom:16}}>Your personal links. Share them with anyone to start a financial conversation.</div>
+    {SHOW_MONEYMAP_LINK&&<MyLeadLink name={session.name} data={data} onUpdate={onUpdate} personId={session.id}/>}
     <MyDimeLeadLink name={session.name} data={data} onUpdate={onUpdate} personId={session.id}/>
     <MyRule72LeadLink name={session.name} data={data} onUpdate={onUpdate} personId={session.id}/>
 
@@ -10783,6 +10783,7 @@ const SHOW_ACCOUNTABILITY_TAB=false;
 const SHOW_DASH_TEAM_GOALS=false;
 const SHOW_DASH_STALLED_REFS=false;
 const SHOW_DASH_LEADERBOARD=false;
+const SHOW_MONEYMAP_LINK=false; // MoneyMap card at the top of My Lead Link. Set true to bring it back. (Leads already received stay in the pipeline.)
 const SHOW_DASH_STATS=false; // Total Reps / Fast Start / Licensed / Graduated tiles on the dashboard. Set true to bring them back.
 const SHOW_PROD_DASH=false; // Team Production card (dashboard + Production tab). Set true to bring it back.
 const SHOW_DASH_REP_LIST=false; // admin dashboard rep cards (everyone is in My Reps); trainers still see theirs
