@@ -1196,12 +1196,6 @@ function RepExtras({rep,onUpdate,onUpdateData,readOnly,data={},isOwnView=false})
         {BONUS_GOALS.map(g=>{const selected=rep.bonusGoal===g.id;return <button key={g.id} onClick={()=>!readOnly&&onUpdate({...rep,bonusGoal:g.id})} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderRadius:8,border:`2px solid ${selected?C.gold:C.border}`,background:selected?C.gold+"11":"white",cursor:readOnly?"default":"pointer",textAlign:"left"}}><div style={{width:18,height:18,borderRadius:9,border:`2px solid ${selected?C.gold:C.border}`,background:selected?C.gold:"white",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center"}}>{selected&&<div style={{width:8,height:8,borderRadius:4,background:"white"}}/>}</div><div style={{flex:1}}><div style={{fontSize:14,fontWeight:700,color:selected?C.gold:C.text}}>{g.label} done</div><div style={{fontSize:13,color:C.textMid}}>{g.desc}</div></div></button>;})}
       </div>
     </Card>}
-    <Card style={{marginBottom:12}}>
-      <div style={{fontSize:13,fontWeight:700,color:C.text,marginBottom:8}}>Business Commitment</div>
-      <div style={{fontSize:13,color:C.textMid,marginBottom:8}}>Dollar amount committed to your business</div>
-      {!readOnly?<div style={{display:"flex",gap:7,alignItems:"center"}}><span style={{color:C.textMid,fontSize:16}}>$</span><input type="number" placeholder="Enter amount" value={rep.businessCommitment||""} onChange={e=>onUpdate({...rep,businessCommitment:e.target.value})} style={{flex:1,padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:14,color:C.text}}/></div>:
-      <div style={{fontSize:16,fontWeight:700,color:C.gold}}>{rep.businessCommitment?`$${rep.businessCommitment}`:"Not set"}</div>}
-    </Card>
     <Card style={{marginBottom:12,border:`1px solid ${rep.dgoDone?C.success+"44":C.teal+"33"}`}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
         <div style={{fontSize:13,fontWeight:700,color:C.text}}>Digital Grand Opening (DGO)</div>
@@ -4190,9 +4184,9 @@ function Dashboard({data,onUpdate,userRole,userId,onSelectRep}) {
         })}
       </div>;
     })()}
-    <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:7,marginBottom:14}}>
+    {SHOW_DASH_STATS&&<div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:7,marginBottom:14}}>
       {stats.map(s=><Card key={s.l} style={{padding:dv("14px 16px","20px 24px"),textAlign:"center"}}><div style={{fontSize:dv(28,36),fontWeight:800,color:s.c}}>{s.v}</div><div style={{fontSize:dv(11,13),color:C.textMid,textTransform:"uppercase",letterSpacing:"0.5px",marginTop:2}}>{s.l}</div></Card>)}
-    </div>
+    </div>}
     <RvpPathRequests data={data} onUpdate={onUpdate} userRole={userRole}/>
     <HelpRequestsBanner data={data} onUpdate={onUpdate} userRole={userRole} userId={userId}/>
     {SHOW_DASH_TEAM_GOALS&&<GoalBoard data={data} onUpdate={onUpdate} userRole={userRole} showEdit={true}/>}
@@ -4203,7 +4197,7 @@ function Dashboard({data,onUpdate,userRole,userId,onSelectRep}) {
     {(userRole==="admin"||userRole==="superadmin")&&<LinkSharingActivity data={data}/>}
     {(userRole==="admin"||userRole==="superadmin")&&<TopRecruiters data={data} onUpdate={onUpdate} userRole={userRole}/>}
     {SHOW_DASH_LEADERBOARD&&(userRole==="admin"||userRole==="superadmin")&&<Leaderboard data={data} userId={userId}/>}
-    {(userRole==="admin"||userRole==="superadmin")&&<ProdDash data={data} onUpdateData={onUpdate}/>}
+    {SHOW_PROD_DASH&&(userRole==="admin"||userRole==="superadmin")&&<ProdDash data={data} onUpdateData={onUpdate}/>}
 
     {userRole==="trainer"&&<WallOfFameBanner data={data}/>}
     {userRole==="trainer"&&(()=>{
@@ -10789,6 +10783,8 @@ const SHOW_ACCOUNTABILITY_TAB=false;
 const SHOW_DASH_TEAM_GOALS=false;
 const SHOW_DASH_STALLED_REFS=false;
 const SHOW_DASH_LEADERBOARD=false;
+const SHOW_DASH_STATS=false; // Total Reps / Fast Start / Licensed / Graduated tiles on the dashboard. Set true to bring them back.
+const SHOW_PROD_DASH=false; // Team Production card (dashboard + Production tab). Set true to bring it back.
 const SHOW_DASH_REP_LIST=false; // admin dashboard rep cards (everyone is in My Reps); trainers still see theirs
 function buildNavGroups(items,pinnedKeys,groupDefs){
   const byKey={};
@@ -14680,7 +14676,7 @@ export default function App() {
       };
       return <div>
         <div style={{fontSize:dv(17,22),fontWeight:700,color:C.text,marginBottom:14}}>Production</div>
-        <ProdDash data={data} onUpdateData={upd}/>
+        {SHOW_PROD_DASH&&<ProdDash data={data} onUpdateData={upd}/>}
         {/* Promotion Level Selector */}
         <Card style={{marginBottom:12,border:`1px solid ${C.gold}33`}}>
           <div style={{fontSize:13,fontWeight:700,color:C.text,marginBottom:8}}>My Contract Level</div>
