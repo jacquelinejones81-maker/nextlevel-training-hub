@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, useMemo, Fragment } from "react";
+import { useState, useCallback, useEffect, useRef, useMemo, Fragment, Component } from "react";
 import { initializeApp } from "firebase/app";
 import { getFirestore, doc, getDoc, onSnapshot, setDoc, deleteDoc, collection, getDocs, query, orderBy, runTransaction } from "firebase/firestore";
 
@@ -13448,7 +13448,7 @@ function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null})
             {open&&<div style={{marginTop:8,borderTop:`1px solid ${C.border}`,paddingTop:8}}>
               {tm.map((m,i)=><div key={i} style={{fontSize:12,fontWeight:800,color:"#92400e",marginBottom:6}}>⭐ TEAM MONOPOLY: {m.g[0].toUpperCase()+m.g.slice(1)} properties ({m.owners.map(u=>nameOf(u).split(" ")[0]).join(" + ")}), +${TG_MONO_VAL.mono} for the team</div>)}
               {(run.tb[tid]||0)>0&&<div style={{fontSize:12,color:C.textMid,marginBottom:6}}>💰 The team total includes ${run.tb[tid]} in team bonuses (Pay It Forward and Team MONOPOLY).</div>}
-              {mem.length===0?<div style={{fontSize:12.5,color:C.textLight,padding:"4px 2px"}}>Nobody on this team has logged anything yet this week.</div>:mem.map(x=><React.Fragment key={x.p.u}>{playerRow(x)}</React.Fragment>)}
+              {mem.length===0?<div style={{fontSize:12.5,color:C.textLight,padding:"4px 2px"}}>Nobody on this team has logged anything yet this week.</div>:mem.map(x=><Fragment key={x.p.u}>{playerRow(x)}</Fragment>)}
             </div>}
           </div>;})}
       </div>
@@ -13520,6 +13520,19 @@ function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null})
 }
 // ── END TEAM MONOPOLY ──
 
+class TgBoundary extends Component{
+  constructor(p){super(p);this.state={err:null};}
+  static getDerivedStateFromError(err){return {err};}
+  componentDidCatch(err){console.error("Team Games crashed:",err);}
+  render(){
+    if(this.state.err) return <div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:14,padding:16,color:"#7f1d1d",fontSize:14,lineHeight:1.5}}>
+      <div style={{fontWeight:800,marginBottom:4}}>⚠️ This game hit a problem and couldn't load.</div>
+      <div>Refresh the page and try again. If it keeps happening, tell Jackie and include this message:</div>
+      <div style={{marginTop:6,fontFamily:"monospace",fontSize:12,background:"white",borderRadius:8,padding:8,wordBreak:"break-word"}}>{String(this.state.err&&this.state.err.message||this.state.err)}</div>
+    </div>;
+    return this.props.children;
+  }
+}
 function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
   const st=useTgSettings();
   const game=tgGameOf(st);
@@ -13600,7 +13613,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       <button onClick={()=>{const nv=!howOpen;setHowOpen(nv);if(!nv) tgHowSet(game,uid,true);else tgHowSet(game,uid,false);}} aria-label="How to play" title="How to play" style={{background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontWeight:900,fontSize:16,cursor:"pointer"}}>?</button>
     </div>
     <TgHowTo game={game} uid={uid} open={howOpen} setOpen={setHowOpen}/>
-    {game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}
+    <TgBoundary key={game}>{game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
   </div>;
 }
 
