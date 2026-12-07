@@ -4829,7 +4829,13 @@ function ScorecardPage({data,onUpdate,userId,userRole,track}) {
     onUpdate({...data,scorecards:{...allScores,[userId]:{...myScores,[weekKey]:{...week,days:newDays}}}});
   };
   const updateActual=(key,val)=>{
-    const newDays={...weekDays,[todayStr]:{...todayEntry,actual:{...todayEntry.actual,[key]:Math.max(0,val)}}};
+    val=Math.max(0,val);
+    // Remember WHEN each increase happened (same record the game board keeps) so Team Monopoly can put it in the right order
+    const prev=Number((todayEntry.actual||{})[key])||0;
+    let gl=((todayEntry.gameLog||{})[key]||[]).slice();
+    if(val>prev) gl.push({id:Date.now(),n:val-prev});
+    else if(val<prev){let cut=prev-val;while(cut>0&&gl.length){const l=gl[gl.length-1],n=Number(l.n)||0;if(n<=cut){cut-=n;gl.pop();}else{gl[gl.length-1]={...l,n:n-cut};cut=0;}}}
+    const newDays={...weekDays,[todayStr]:{...todayEntry,actual:{...todayEntry.actual,[key]:val},gameLog:{...(todayEntry.gameLog||{}),[key]:gl}}};
     onUpdate({...data,scorecards:{...allScores,[userId]:{...myScores,[weekKey]:{...week,days:newDays}}}});
   };
 
@@ -13083,7 +13089,30 @@ function tgPersonTeam(data,id){
 // Everything that earns moves this week, oldest first.
 // Production tab (Life Apps, Investments) and recruits come with their own times. The scorecard only has day totals,
 // so appointments become one entry each and calls/contacts become one entry per full 10.
-function tgMonoEvents(data,week){
+// RESTART: an admin can restart the game mid-week. Nothing is deleted. The game just ignores everything logged before the
+// restart (production by time, Scorecard numbers by what they were at that moment), so everyone is back at START with $0.
+function tgMonoBaseline(data,week){
+  const dates=tgRaceDates(week);const out={};
+  [...(data.admins||[]),...(data.trainers||[]),...(data.reps||[])].forEach(p=>{
+    const days=((((data.scorecards||{})[p.id]||{})[week])||{}).days||{};
+    const noDays=Object.keys(days).length===0;
+    const wkc=noDays?tgRaceCounts(data,p.id,week):null;
+    const o={};
+    dates.forEach((d,di)=>{
+      const rec={};
+      ["calls","contacts","apptSet","apptDone"].forEach(cat=>{
+        let T=0;
+        if(noDays){if(di===0) T=Number(wkc[cat])||0;}
+        else{const day=days[d];T=Number(day&&day.actual&&day.actual[cat])||0;}
+        T=Math.max(0,Math.min(Math.floor(T),3000));if(T) rec[cat]=T;
+      });
+      if(Object.keys(rec).length) o[d]=rec;
+    });
+    if(Object.keys(o).length) out[p.id]=o;
+  });
+  return out;
+}
+function tgMonoEvents(data,week,rs){
   const dates=tgRaceDates(week);const dset=new Set(dates);
   const people=[...(data.admins||[]),...(data.trainers||[]),...(data.reps||[])];
   const known=new Set(people.map(p=>p.id));
@@ -13093,12 +13122,13 @@ function tgMonoEvents(data,week){
     const mp=(data.myProduction||{})[p.id]||{};
     const apps=(mp.lifeApps&&mp.lifeApps.length>0)?mp.lifeApps:(p.selfPremium||[]);
     const invs=(mp.investments&&mp.investments.length>0)?mp.investments:(p.investments||[]);
-    apps.forEach((a,i)=>{const d=effectiveAppDate(a);if(!d||!dset.has(d)) return;evs.push({k:"app",u:p.id,key:"app:"+p.id+":"+(a.id!=null?a.id:i),ts:ts(a.id,d)});});
-    invs.forEach((a,i)=>{if(!a.date||!dset.has(a.date)) return;evs.push({k:"inv",u:p.id,key:"inv:"+p.id+":"+(a.id!=null?a.id:i),ts:ts(a.id,a.date)});});
+    apps.forEach((a,i)=>{const d=effectiveAppDate(a);if(!d||!dset.has(d)) return;const t=ts(a.id,d);if(rs&&t<rs.at) return;evs.push({k:"app",u:p.id,key:"app:"+p.id+":"+(a.id!=null?a.id:i),ts:t});});
+    invs.forEach((a,i)=>{if(!a.date||!dset.has(a.date)) return;const t=ts(a.id,a.date);if(rs&&t<rs.at) return;evs.push({k:"inv",u:p.id,key:"inv:"+p.id+":"+(a.id!=null?a.id:i),ts:t});});
     const realNames=new Set((data.reps||[]).filter(r=>r.trainerId===p.id).map(r=>(r.name||"").trim().toLowerCase()).filter(Boolean));
     (p.myRecruitLog||[]).forEach((r,i)=>{
       if(!r.date||!dset.has(r.date)||realNames.has((r.name||"").trim().toLowerCase())) return;
-      evs.push({k:"rec",u:p.id,key:"rec:log:"+p.id+":"+(r.id!=null?r.id:i),ts:ts(r.id,r.date)});
+      const t=ts(r.id,r.date);if(rs&&t<rs.at) return;
+      evs.push({k:"rec",u:p.id,key:"rec:log:"+p.id+":"+(r.id!=null?r.id:i),ts:t});
     });
     // Scorecard (calls, contacts, appointments). One count: what someone logs on the game board is saved into their
     // Scorecard for today, so the Scorecard and the game always show the same numbers. The scorecard only keeps day totals,
@@ -13113,6 +13143,7 @@ function tgMonoEvents(data,week){
         let T=0,log=[];
         if(noDays){if(di===0) T=Number(wkc[cat])||0;}
         else{const day=days[d];T=Number(day&&day.actual&&day.actual[cat])||0;log=((day&&day.gameLog)||{})[cat]||[];}
+        if(rs){const bs=(((rs.base||{})[p.id]||{})[d]||{})[cat]||0;T=T-bs;log=log.filter(en=>!(Number(en.id)<rs.at));}
         T=Math.max(0,Math.min(Math.floor(T),3000));if(!T) return;
         const noon=Date.parse(d+"T12:00:00");let left=T,j=0;
         log.forEach(en=>{
@@ -13121,9 +13152,10 @@ function tgMonoEvents(data,week){
           if(big){const b0=Math.floor(tot/10);tot+=n;const m=Math.floor(tot/10)-b0;if(m>0) evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":g"+en.id,m,n,ts:t0});}
           else evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":g"+en.id,m:n,n,ts:t0});
         });
+        const dayStart=noon-12*3600000; // untimed Scorecard numbers go at the start of their day, so a real-time log made later today always comes after them
         for(let i=1;i<=left;i++){
-          if(big){const b0=Math.floor(tot/10);tot+=1;if(Math.floor(tot/10)>b0) evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":s"+tot,m:1,ts:noon+500+tot});}
-          else evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":s"+i,m:1,ts:noon+500+i});
+          if(big){const b0=Math.floor(tot/10);tot+=1;if(Math.floor(tot/10)>b0) evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":s"+tot,m:1,ts:dayStart+tot});}
+          else evs.push({k,u:p.id,key:k+":"+p.id+":"+d+":s"+i,m:1,ts:dayStart+i});
         }
       });
     });
@@ -13132,7 +13164,8 @@ function tgMonoEvents(data,week){
     if(!r.trainerId||!r.createdAt||r.excludeFromRecruitCount||!known.has(r.trainerId)) return;
     let d;try{d=localDateStr(new Date(r.createdAt));}catch(e){return;}
     if(!dset.has(d)) return;
-    evs.push({k:"rec",u:r.trainerId,key:"rec:"+r.id,ts:Date.parse(r.createdAt)||ts(null,d)});
+    const t=Date.parse(r.createdAt)||ts(null,d);if(rs&&t<rs.at) return;
+    evs.push({k:"rec",u:r.trainerId,key:"rec:"+r.id,ts:t});
   });
   return evs.sort((a,b)=>(a.ts-b.ts)||(a.key<b.key?-1:a.key>b.key?1:0));
 }
@@ -13150,8 +13183,9 @@ function tgMonoCheck(data,own,round){
   return out;
 }
 const tgMonoWorth=(pl)=>Math.max(0,pl.props.reduce((s,q)=>s+TG_MONO_VAL.prop+q.h*TG_MONO_VAL.house+(q.hotel?TG_MONO_VAL.hotel:0),0)+(pl.bonus||0)); // never below $0
-function tgMonoRun(data,week){
-  const evs=tgMonoEvents(data,week);
+function tgMonoRun(data,week,restart){
+  const rs=(restart&&restart.week===week&&Number(restart.at)>0)?restart:null;
+  const evs=tgMonoEvents(data,week,rs);
   const nm={};
   [...(data.admins||[]),...(data.trainers||[]),...(data.reps||[])].forEach(x=>{nm[x.id]=tgShortName(x.name);});
   const first=(u)=>(nm[u]||"Someone").split(" ")[0];
@@ -13219,7 +13253,7 @@ function tgMonoRun(data,week){
         else if(c===6){const n=1+((h>>>8)%6);note("🎴 Chance: Bonus Roll! Roll again: "+n+" more move"+(n>1?"s":""),"chance");for(let k=0;k<n;k++) step();land(1);}
         else if(c===7){
           const tv=tgPersonTeam(data,ev.u),rv=teams.filter(t=>t!==tv);
-          if(rv.length){const t=rv[(h>>>4)%rv.length];tb[t]=(tb[t]||0)+100;note("🎴 Chance: Pay It Forward! "+teamName(t)+" gets +$100","chance");}
+          if(rv.length){const t=rv[(h>>>4)%rv.length];tb[t]=(tb[t]||0)+100;note("🎴 Chance: Pay It Forward! You gift $100 to "+teamName(t)+" (nothing comes out of your own team)","chance");}
           else{p.bonus+=TG_MONO_VAL.shout;note("🎴 Chance: Shout-out! +$"+TG_MONO_VAL.shout,"chance");}
         }
         else{note("🎴 Chance: Go back 2","chance");p.pos=(p.pos+23)%24;path.push(p.pos);p.pos=(p.pos+23)%24;path.push(p.pos);land(1);}
@@ -13242,11 +13276,11 @@ function tgMonoRun(data,week){
 const tgMonoPosMap=(run)=>{const m={};Object.values(run.players).forEach(p=>{m[p.u]=p.pos;});return m;};
 const tgMonoDiceFor=(m)=>{const a=[];let left=m;while(left>0){const d=Math.min(6,left);a.push(d);left-=d;}return a;};
 
-function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null}){
+function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null,restart=null}){
   useLocalToday();
   const week=getWeekStart();
   const admins=data.admins||[];
-  const run=useMemo(()=>tgMonoRun(data,week),[data,week]);
+  const run=useMemo(()=>tgMonoRun(data,week,restart),[data,week,restart]);
   const runRef=useRef(run);runRef.current=run;
   const canvasRef=useRef(null);
   const [dpos,setDpos]=useState(()=>tgMonoPosMap(run));
@@ -13277,6 +13311,34 @@ function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null})
     onUpdateData({...data,scorecards:{...all,[me]:{...mine,[wk]:{...wkRec,days:{...days,[today]:newDay}}}}});
   };
   const myWeek=me?tgRaceCounts(data,me,week):null;
+  // Last thing this person logged from the board today, so a mistake can be taken back with one tap
+  const lastLog=(()=>{
+    if(!me) return null;
+    const te=((((data.scorecards||{})[me]||{})[week]||{}).days||{})[localDateStr()];
+    if(!te||!te.gameLog) return null;
+    let best=null;
+    ["calls","contacts","apptSet","apptDone"].forEach(cat=>{(te.gameLog[cat]||[]).forEach(en=>{if(Number(en.n)>0&&(!best||Number(en.id)>Number(best.id))) best={cat,id:en.id,n:Number(en.n)};});});
+    return best;
+  })();
+  const LOG_LABEL={calls:"calls",contacts:"contacts",apptSet:"appt set",apptDone:"appt done"};
+  const undoLast=()=>{
+    if(!lastLog||!canLog) return;
+    const wk=getWeekStart(),today=localDateStr();
+    const all=data.scorecards||{},mine=all[me]||{},wkRec=mine[wk]||{contacts:0,apptSet:0,apptDone:0,days:{}};
+    const days=wkRec.days||{},te=days[today];if(!te) return;
+    const cat=lastLog.cat,cur=Number((te.actual||{})[cat])||0;
+    const keep=((te.gameLog||{})[cat]||[]).filter(en=>en.id!==lastLog.id);
+    const newDay={...te,actual:{...(te.actual||{}),[cat]:Math.max(0,cur-lastLog.n)},gameLog:{...(te.gameLog||{}),[cat]:keep}};
+    onUpdateData({...data,scorecards:{...all,[me]:{...mine,[wk]:{...wkRec,days:{...days,[today]:newDay}}}}});
+  };
+  const myRun=me&&run&&run.players?run.players[me]:null;
+  const myMoveText=myRun&&myRun.moves>0?(()=>{
+    const c=myRun.counts,parts=[];
+    if(c.app) parts.push(c.app+" from Life Apps");if(c.inv) parts.push(c.inv+" from Investments");if(c.rec) parts.push(c.rec+" from Recruits");
+    if(c.calls) parts.push(c.calls+" from calls");if(c.cont) parts.push(c.cont+" from contacts");
+    if(c.set) parts.push(c.set+" from appts set");if(c.done) parts.push(c.done+" from appts done");
+    return "You have earned "+myRun.moves+" move"+(myRun.moves>1?"s":"")+" this week: "+parts.join(", ")+".";
+  })():null;
   const seen=useRef(null),queue=useRef([]),busy=useRef(false),alive=useRef(true),lastMoves=useRef({});
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const people={};
@@ -13430,6 +13492,7 @@ function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null})
     <canvas ref={canvasRef} style={{position:"fixed",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:50}}/>
     <div style={card}>
       <div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:2}}>🎩 Team Monopoly · {fmt(mon)} – {fmt(sun)}{run.round>1?` · Round ${run.round}`:""}</div>
+      {restart&&restart.week===week&&restart.atISO&&<div style={{fontSize:11.5,color:C.textLight,marginBottom:2}}>🔄 Game restarted {new Date(restart.atISO).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}{restart.by?" by "+restart.by:""}. Everything before that doesn't count.</div>}
       <div style={{fontSize:12,color:C.textMid,marginBottom:10,lineHeight:1.5}}>🤝 This game runs on the honor system. Please be honest with your results in the Scorecard and Production tab. Net worth is game money, not real premium. Property ${TG_MONO_VAL.prop} · House +${TG_MONO_VAL.house} · Hotel +${TG_MONO_VAL.hotel} · Passing START +${TG_MONO_VAL.start}.</div>
       {list.length>0?<div style={{borderRadius:12,padding:"10px 12px",marginBottom:10,fontSize:13,lineHeight:1.5,background:"#fffbeb",border:"2px solid #fcd34d"}}>
         <b style={{fontSize:15}}>🥇 {teamRows[0]?teamRows[0].label:"A team"} is in the lead</b> with ${teamRows[0]?teamRows[0].w.toLocaleString():0} · Top player: <b>{nameOf(list[0].p.u)}</b> (${list[0].w.toLocaleString()})
@@ -13493,6 +13556,8 @@ function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null})
               {catOn.has("contacts")&&<button onClick={()=>{logAdd("contacts",qty);setQty("");}} style={{flex:1,border:`1.5px solid ${C.border}`,background:"#fff",borderRadius:7,fontSize:"clamp(8px,1.6vw,12px)",fontWeight:800,cursor:"pointer",padding:"0 2px"}}>📞 contacts</button>}
             </div>}
             {myWeek&&<div style={{fontSize:"clamp(7px,1.3vw,10px)",color:C.textLight,textAlign:"center"}}>Your week: {myWeek.calls} calls · {myWeek.contacts} contacts · {myWeek.apptSet} set · {myWeek.apptDone} done</div>}
+            {myMoveText&&<div style={{fontSize:"clamp(7px,1.3vw,10px)",color:"#166534",textAlign:"center",fontWeight:700}}>{myMoveText}</div>}
+            {lastLog&&<button onClick={undoLast} style={{border:`1px dashed ${C.border}`,background:"#fff",borderRadius:7,fontSize:"clamp(8px,1.5vw,11px)",fontWeight:700,color:C.textMid,cursor:"pointer",padding:"clamp(2px,.5vw,4px) 2px"}}>↩ Undo last: {lastLog.n} {LOG_LABEL[lastLog.cat]}</button>}
           </div>:<div style={{marginTop:"auto",background:"#fff",borderRadius:8,padding:"clamp(4px,1vw,8px)",fontSize:"clamp(8px,1.6vw,12px)",lineHeight:1.5,color:C.textMid,textAlign:"center"}}>
             <b style={{color:"#166534"}}>Moves:</b> 🛡️ Life App 3 · 📈 Investment 5 · 🤝 Recruit 2<br/>📅 Appt set 1 · ✅ Appt done 1 · 📱 10 calls 1 · 📞 10 contacts 1
           </div>}
@@ -13576,6 +13641,22 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
     catch(e){console.warn(e);setMsg("⚠️ Didn't save. Check your connection and try again.");}
     setSaving(false);
   };
+  const [rsOpen,setRsOpen]=useState(false);
+  const [rsMsg,setRsMsg]=useState("");
+  const monoRs=st&&st.monoRestart&&st.monoRestart.week===getWeekStart()?st.monoRestart:null;
+  const restartMono=async()=>{
+    if(!isSuper) return;
+    try{
+      const wk=getWeekStart();
+      await setDoc(sref,{monoRestart:{at:Date.now(),atISO:new Date().toISOString(),week:wk,by:(session&&session.name)||"",base:tgMonoBaseline(data,wk)}},{merge:true});
+      setRsOpen(false);setRsMsg("✓ Game restarted. Everyone is back at START.");
+    }catch(e){console.warn(e);setRsMsg("⚠️ Didn't save. Check your connection and try again.");}
+  };
+  const undoRestartMono=async()=>{
+    if(!isSuper) return;
+    try{await setDoc(sref,{monoRestart:null},{merge:true});setRsOpen(false);setRsMsg("✓ Restart removed. This week's game is back.");}
+    catch(e){console.warn(e);setRsMsg("⚠️ Didn't save. Check your connection and try again.");}
+  };
   const recent=st&&st.announce&&st.changedAt&&(Date.now()-new Date(st.changedAt).getTime())<7*86400000;
   const card={background:"white",border:`1px solid ${C.border}`,borderRadius:16,padding:dv(14,18)};
   const opt=(k,e,n,d)=><button key={k} onClick={()=>setPickG(k)} style={{display:"flex",gap:12,alignItems:"flex-start",width:"100%",textAlign:"left",padding:"12px 14px",border:`2px solid ${pickG===k?C.teal:C.border}`,borderRadius:12,background:pickG===k?"rgba(15,118,110,0.07)":"white",marginBottom:8,cursor:"pointer"}}>
@@ -13613,7 +13694,21 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       <button onClick={()=>{const nv=!howOpen;setHowOpen(nv);if(!nv) tgHowSet(game,uid,true);else tgHowSet(game,uid,false);}} aria-label="How to play" title="How to play" style={{background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontWeight:900,fontSize:16,cursor:"pointer"}}>?</button>
     </div>
     <TgHowTo game={game} uid={uid} open={howOpen} setOpen={setHowOpen}/>
-    <TgBoundary key={game}>{game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
+    {game==="monopoly"&&isSuper&&<div style={{marginBottom:12}}>
+      <button onClick={()=>{setRsOpen(v=>!v);setRsMsg("");}} style={{padding:"8px 14px",borderRadius:10,border:`1px solid ${rsOpen?"#b91c1c":C.border}`,background:rsOpen?"#b91c1c":"white",color:rsOpen?"white":C.textMid,fontSize:13,fontWeight:800,cursor:"pointer"}}>🔄 Restart the game (admin only)</button>
+      {rsOpen&&<div style={{...card,marginTop:10,border:"1px solid #fecaca",background:"#fef2f2"}}>
+        <div style={{fontSize:14,fontWeight:800,color:"#7f1d1d",marginBottom:6}}>Restart Team Monopoly?</div>
+        <div style={{fontSize:13,color:"#7f1d1d",lineHeight:1.5,marginBottom:10}}>Everyone goes back to <b>START</b> with <b>$0</b>, and every property, house and hotel is cleared. Only things logged <b>after</b> you restart will count. Nothing is deleted: Production entries and Scorecards stay exactly as they are, and you can bring this week's game back with “Undo restart.”</div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+          <button onClick={restartMono} style={{padding:"10px 16px",borderRadius:10,border:"none",background:"#b91c1c",color:"white",fontSize:14,fontWeight:800,cursor:"pointer"}}>Yes, restart for everyone</button>
+          <button onClick={()=>setRsOpen(false)} style={{padding:"10px 16px",borderRadius:10,border:`1px solid ${C.border}`,background:"white",color:C.textMid,fontSize:14,fontWeight:700,cursor:"pointer"}}>Cancel</button>
+          {monoRs&&<button onClick={undoRestartMono} style={{padding:"10px 16px",borderRadius:10,border:`1px solid ${C.border}`,background:"white",color:C.text,fontSize:14,fontWeight:700,cursor:"pointer"}}>Undo restart</button>}
+        </div>
+      </div>}
+      {!rsOpen&&monoRs&&<button onClick={undoRestartMono} style={{marginLeft:8,padding:"8px 12px",borderRadius:10,border:`1px solid ${C.border}`,background:"white",color:C.textMid,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Undo restart</button>}
+      {rsMsg&&<div style={{fontSize:13,color:rsMsg.startsWith("✓")?"#15803d":"#991b1b",fontWeight:700,marginTop:8}}>{rsMsg}</div>}
+    </div>}
+    <TgBoundary key={game}>{game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
   </div>;
 }
 
