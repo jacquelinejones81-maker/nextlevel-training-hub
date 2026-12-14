@@ -4863,6 +4863,24 @@ function ScoreHistory({weeks,goals}) {
   </Card>;
 }
 
+// Weekly scorecard history, newest first (52 weeks). Shared by the Scorecard page and My Activity Report.
+// Same math as always: days added up, or the old flat weekly numbers for weeks saved before the daily system.
+function buildScoreWeeks(myScores,goals){
+  return Array.from({length:52},(_,i)=>{
+    const d=new Date();
+    d.setDate(d.getDate()-(i*7));
+    const wk=getWeekStart(d);
+    const wkData=myScores[wk]||{contacts:0,apptSet:0,apptDone:0,days:{}};
+    const wkDayList=Object.values(wkData.days||{});
+    const tot=(key)=>wkDayList.length>0?wkDayList.reduce((s,dd)=>s+(Number(dd.actual?.[key])||0),0):(Number(wkData[key])||0);
+    const c=tot("contacts"),ca=tot("calls"),s=tot("apptSet"),dn=tot("apptDone");
+    const pct=Math.round((Math.min(1,c/goals.contacts)+Math.min(1,ca/goals.calls)+Math.min(1,s/goals.apptSet)+Math.min(1,dn/goals.apptDone))/4*100);
+    const st=new Date(wk+"T12:00:00"),en=new Date(st);en.setDate(en.getDate()+6);
+    const f=x=>x.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+    return {i,week:wk,label:i===0?"This Week":i===1?"Last Week":`${i} Weeks Ago`,range:f(st)+" – "+f(en),monName:en.toLocaleDateString("en-US",{month:"short"}),monKey:en.getFullYear()*12+en.getMonth(),pct,c,ca,s,dn};
+  });
+}
+
 function ScorecardPage({data,onUpdate,userId,userRole,track}) {
   useLocalToday();
   const weekKey=getWeekStart();
@@ -4920,21 +4938,7 @@ function ScorecardPage({data,onUpdate,userId,userRole,track}) {
   const contactRate=wkContacts>0?Math.round((wkApptSet/wkContacts)*100):0;
   const showRate=wkApptSet>0?Math.round((wkApptDone/wkApptSet)*100):0;
 
-  // Week history (up to a year back). Same math as before: days added up, or the old flat weekly numbers for older weeks.
-  const weekHistory=Array.from({length:52},(_,i)=>{
-    const d=new Date();
-    d.setDate(d.getDate()-(i*7));
-    const wk=getWeekStart(d);
-    const wkData=myScores[wk]||{contacts:0,apptSet:0,apptDone:0,days:{}};
-    const wkDayList=Object.values(wkData.days||{});
-    const tot=(key)=>wkDayList.length>0?wkDayList.reduce((s,dd)=>s+(Number(dd.actual?.[key])||0),0):(Number(wkData[key])||0);
-    const c=tot("contacts"),ca=tot("calls"),s=tot("apptSet"),dn=tot("apptDone");
-    const pct=Math.round((Math.min(1,c/goals.contacts)+Math.min(1,ca/goals.calls)+Math.min(1,s/goals.apptSet)+Math.min(1,dn/goals.apptDone))/4*100);
-    const st=new Date(wk+"T12:00:00"),en=new Date(st);en.setDate(en.getDate()+6);
-    const f=x=>x.toLocaleDateString("en-US",{month:"short",day:"numeric"});
-    return {i,week:wk,label:i===0?"This Week":i===1?"Last Week":`${i} Weeks Ago`,range:f(st)+" – "+f(en),monName:en.toLocaleDateString("en-US",{month:"short"}),monKey:en.getFullYear()*12+en.getMonth(),pct,c,ca,s,dn};
-  });
-
+  const weekHistory=buildScoreWeeks(myScores,goals);
 
   return <div>
     <div style={{fontSize:dv(17,22),fontWeight:700,color:C.text,marginBottom:4}}>Scorecard</div>
@@ -5604,7 +5608,11 @@ function MyActivityReport({session,data,onUpdate}) {
     if(dayList.length>0) return dayList.reduce((s,d)=>s+(Number(d.actual?.[key])||0),0);
     return Number(weekData?.[key])||0;
   };
+  const actWeekGoals={contacts:100,calls:100,apptSet:20,apptDone:20};
+  const actWeeks=buildScoreWeeks(scorecardAll,actWeekGoals);
+  const thisWeekPct=actWeeks[0].pct;
   const scorecardWeek = {
+    calls: legacyAwareWeekTotal(scorecardAll[currentWeekKey],"calls"),
     contacts: legacyAwareWeekTotal(scorecardAll[currentWeekKey],"contacts"),
     apptSet: legacyAwareWeekTotal(scorecardAll[currentWeekKey],"apptSet"),
     apptDone: legacyAwareWeekTotal(scorecardAll[currentWeekKey],"apptDone"),
@@ -5613,13 +5621,14 @@ function MyActivityReport({session,data,onUpdate}) {
     try {
       const wkDate = new Date(wk+"T12:00:00");
       if(wkDate>=monthStart && wkDate<=cutoffDate){
+        s.calls += legacyAwareWeekTotal(d,"calls");
         s.contacts += legacyAwareWeekTotal(d,"contacts");
         s.apptSet += legacyAwareWeekTotal(d,"apptSet");
         s.apptDone += legacyAwareWeekTotal(d,"apptDone");
       }
     } catch(e){}
     return s;
-  },{contacts:0,apptSet:0,apptDone:0});
+  },{calls:0,contacts:0,apptSet:0,apptDone:0});
 
   // ── 30-Day Averages (rolling trailing window, not tied to the Primerica month) ──
   const thirtyDaysAgoStr = localDateStr(new Date(new Date().valueOf()-29*86400000));
@@ -5652,6 +5661,7 @@ function MyActivityReport({session,data,onUpdate}) {
   const yesterdayWeekKey = getWeekStart(yesterdayDate);
   const yesterdayEntry = (scorecardAll[yesterdayWeekKey]?.days||{})[yesterdayStr] || {committed:{},actual:{}};
   const scorecardYesterday = {
+    calls: getScorecardActual(data,userId,yesterdayStr,"calls",yesterdayEntry),
     contacts: getScorecardActual(data,userId,yesterdayStr,"contacts",yesterdayEntry),
     apptSet: getScorecardActual(data,userId,yesterdayStr,"apptSet",yesterdayEntry),
     apptDone: getScorecardActual(data,userId,yesterdayStr,"apptDone",yesterdayEntry),
@@ -5882,7 +5892,7 @@ function MyActivityReport({session,data,onUpdate}) {
     <div style={{ display:"flex", justifyContent:"space-between", gap:8, fontSize:14, color:C.text }}><span>{label}{extra?<span style={{ color:C.textMid, fontSize:12 }}> {extra}</span>:null}</span><b style={{ color }}>{pctValue}%</b></div>
     <div style={{ height:8, background:"rgba(0,0,0,0.08)", borderRadius:4, overflow:"hidden", marginTop:4 }}><div style={{ height:"100%", width:Math.min(100,pctValue)+"%", background:color }}/></div>
   </div>;
-  const wkBar=(v,goal)=><span style={{ display:"inline-block", width:70, height:7, background:"rgba(0,0,0,0.08)", borderRadius:4, overflow:"hidden", verticalAlign:"middle", marginLeft:8 }}><span style={{ display:"block", height:"100%", width:Math.min(100,Math.round((v/goal)*100))+"%", background:C.teal }}/></span>;
+  const wkBar=(v,goal)=><span style={{ display:"block", width:"100%", maxWidth:70, height:7, background:"rgba(0,0,0,0.08)", borderRadius:4, overflow:"hidden", marginTop:5 }}><span style={{ display:"block", height:"100%", width:Math.min(100,Math.round((v/goal)*100))+"%", background:C.teal }}/></span>;
   const thStyle={ textAlign:"left", fontSize:12, color:C.textMid, textTransform:"uppercase", letterSpacing:"0.5px", padding:"8px 10px", borderBottom:`2px solid ${C.border}` };
   const tdStyle={ padding:"11px 10px", borderBottom:`1px solid ${C.border}`, fontSize:14, color:C.text };
   const nStyle=(color)=>({ ...tdStyle, fontWeight:800, fontSize:16, color });
@@ -6044,15 +6054,15 @@ function MyActivityReport({session,data,onUpdate}) {
         <div style={aLabel}>📋 Scorecard</div>
         <div style={{ overflowX:"auto" }}>
         <table style={{ width:"100%", borderCollapse:"collapse" }}>
-          <thead><tr><th style={thStyle}></th><th style={thStyle}>Contacts</th><th style={thStyle}>Appts set</th><th style={thStyle}>Appts done</th></tr></thead>
+          <thead><tr><th style={thStyle}></th>{["Contacts","Calls","Appts set","Appts done"].map(h=><th key={h} style={{...thStyle,padding:"8px 6px",fontSize:11}}>{h}</th>)}</tr></thead>
           <tbody>
-            <tr><td style={tdStyle}>Yesterday<div style={{ fontSize:11, color:C.textLight }}>{yesterdayLabel}</div></td><td style={nStyle(C.gold)}>{scorecardYesterday.contacts}</td><td style={nStyle(C.gold)}>{scorecardYesterday.apptSet}</td><td style={nStyle(C.gold)}>{scorecardYesterday.apptDone}</td></tr>
-            <tr><td style={tdStyle}>This week</td><td style={nStyle(C.text)}>{scorecardWeek.contacts}<span style={{fontSize:11,fontWeight:500,color:C.textLight}}>/100</span>{wkBar(scorecardWeek.contacts,100)}</td><td style={nStyle(C.text)}>{scorecardWeek.apptSet}<span style={{fontSize:11,fontWeight:500,color:C.textLight}}>/20</span>{wkBar(scorecardWeek.apptSet,20)}</td><td style={nStyle(C.text)}>{scorecardWeek.apptDone}<span style={{fontSize:11,fontWeight:500,color:C.textLight}}>/20</span>{wkBar(scorecardWeek.apptDone,20)}</td></tr>
-            <tr><td style={tdStyle}>This month</td><td style={nStyle(C.purple)}>{scorecardMonth.contacts}</td><td style={nStyle(C.purple)}>{scorecardMonth.apptSet}</td><td style={nStyle(C.purple)}>{scorecardMonth.apptDone}</td></tr>
+            <tr><td style={tdStyle}>Yesterday<div style={{ fontSize:11, color:C.textLight }}>{yesterdayLabel}</div></td><td style={{...nStyle(C.gold),padding:"11px 6px"}}>{scorecardYesterday.contacts}</td><td style={{...nStyle(C.gold),padding:"11px 6px"}}>{scorecardYesterday.calls}</td><td style={{...nStyle(C.gold),padding:"11px 6px"}}>{scorecardYesterday.apptSet}</td><td style={{...nStyle(C.gold),padding:"11px 6px"}}>{scorecardYesterday.apptDone}</td></tr>
+            <tr><td style={tdStyle}>This week<div style={{ fontSize:11, color:C.textLight }}>{thisWeekPct}% of weekly goals</div></td>{[["contacts",100],["calls",100],["apptSet",20],["apptDone",20]].map(([k,g])=><td key={k} style={{...nStyle(C.text),padding:"11px 6px"}}>{scorecardWeek[k]}<span style={{fontSize:11,fontWeight:500,color:C.textLight}}>/{g}</span>{wkBar(scorecardWeek[k],g)}</td>)}</tr>
+            <tr><td style={tdStyle}>This month</td><td style={{...nStyle(C.purple),padding:"11px 6px"}}>{scorecardMonth.contacts}</td><td style={{...nStyle(C.purple),padding:"11px 6px"}}>{scorecardMonth.calls}</td><td style={{...nStyle(C.purple),padding:"11px 6px"}}>{scorecardMonth.apptSet}</td><td style={{...nStyle(C.purple),padding:"11px 6px"}}>{scorecardMonth.apptDone}</td></tr>
           </tbody>
         </table>
         </div>
-        <div style={{ fontSize:12, color:C.textMid, marginTop:8 }}>Small bars show progress toward your weekly goal.</div>
+        <div style={{ fontSize:12, color:C.textMid, marginTop:8 }}>Small bars show progress toward your weekly goal. The weekly % averages contacts, calls, appts set and appts done against their goals (100, 100, 20, 20).</div>
       </div>
       <div style={aCard}>
         <div style={aLabel}>🤝 Recruiting</div>
@@ -6062,6 +6072,9 @@ function MyActivityReport({session,data,onUpdate}) {
         </div>
       </div>
     </div>
+
+    {/* Recent History slider: swipe back through earlier weeks */}
+    <div style={{ marginBottom:16 }}><ScoreHistory weeks={actWeeks} goals={actWeekGoals}/></div>
   </div>;
 }
 
