@@ -12474,7 +12474,7 @@ function TgHowTo({game,uid,open,setOpen}){
     <>Every time you <b>do something that earns income</b>, tap it under the wheel. That <b>spins the wheel</b> for you.</>,
     <>Land on a <b>dollar space</b> and you <b>pick a letter</b>. Every copy of that letter in the puzzle earns that amount for <b>your team's bank</b>.</>,
     <><b>FREE VOWEL</b> lets you pick a vowel ($150 each). <b>MYSTERY</b> reveals a letter for you ($500 each).</>,
-    <>A wrong letter earns $0, but your step still counts. Each letter can only be called once, and everyone can see <b>who called what</b>.</>,
+    <>A wrong letter earns $0, but your activity is still logged in the feed. Each letter can only be called once, and everyone can see <b>who called what</b>.</>,
     <>Think you know it? Tap <b>I know it</b> and type the phrase. Right: <b>+$2,500</b> for your team and a new puzzle starts. Wrong: <b>−$500</b>.</>,
     <>The team with the <b>most game money on Sunday night wins</b>. It resets every Monday. It's game money only and has nothing to do with real production.</>,
   ]:game==="pie"?[
@@ -13980,13 +13980,13 @@ function WheelGame({session,data,readOnly=false,colors={}}){
       const noteOnly=(t)=>({...base,log:[{id,ownerId:me,name:myName,team:myTeam||null,activity:act,text:t,at:iso},...(cur.log||[])].slice(0,200)});
       if(sg.k==="m"){
         const pool=[...new Set(ph.replace(/ /g,"").split(""))].filter(c=>"AEIOU".indexOf(c)<0&&!cl[c]);
-        if(!pool.length){res={idx,text:"MYSTERY! No letters left to reveal. Your step still counts."};return noteOnly("mystery · none left");}
+        if(!pool.length){res={idx,text:"MYSTERY! No letters left to reveal. Your activity is still logged."};return noteOnly("mystery · none left");}
         const l=pool[Math.floor(Math.random()*pool.length)];
         const r=tgWApply(base,{...mk,l,per:TG_WHEEL_MYST,prefix:"mystery "});
         res={idx,text:"MYSTERY! "+r.n+" "+l+(r.n>1?"s":"")+" revealed free: +"+tgWFmt(r.earn)};
         return r.next;
       }
-      if(sg.k==="v"&&"AEIOU".split("").every(c=>cl[c])){res={idx,text:"FREE VOWEL! No vowels left to pick. Your step still counts."};return noteOnly("free vowel · none left");}
+      if(sg.k==="v"&&"AEIOU".split("").every(c=>cl[c])){res={idx,text:"FREE VOWEL! No vowels left to pick. Your activity is still logged."};return noteOnly("free vowel · none left");}
       res={idx,pick:true};
       return {...base,pend:{...(cur.pend||{}),[me]:{id,idx,act,at:iso}}};
     });
@@ -14017,7 +14017,7 @@ function WheelGame({session,data,readOnly=false,colors={}}){
     });
     busyRef.current=false;
     if(!res){setMsg({t:"That letter was just taken, or the spin was already used. Pick another.",k:"no"});return;}
-    setMsg(res.n?{t:res.n+" "+res.l+(res.n>1?"s":"")+" revealed! 🎉 "+(res.flat?"JACKPOT! +"+tgWFmt(res.earn)+" for your team":res.n+" × "+tgWFmt(res.per)+" = +"+tgWFmt(res.earn)+" for your team"),k:"ok"}:{t:"No "+res.l+" in the puzzle. $0, but your step still counts.",k:"no"});
+    setMsg(res.n?{t:res.n+" "+res.l+(res.n>1?"s":"")+" revealed! 🎉 "+(res.flat?"JACKPOT! +"+tgWFmt(res.earn)+" for your team":res.n+" × "+tgWFmt(res.per)+" = +"+tgWFmt(res.earn)+" for your team"),k:"ok"}:{t:"No "+res.l+" in the puzzle. $0, but your activity is still logged.",k:"no"});
   };
   const doSolve=async()=>{
     const g=tgWNorm(solveText);if(!g||!canLog||busyRef.current) return;
