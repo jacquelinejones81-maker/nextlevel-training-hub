@@ -12472,7 +12472,7 @@ function TgHowTo({game,uid,open,setOpen}){
     <>This game runs on the <b>honor system</b>. Please be honest with your results in the Scorecard and Production tab.</>,
   ]:game==="summit"?[
     <>Every time you <b>do something that earns income</b>, tap <b>“I did one”</b> and pick what it was.</>,
-    <>Each one is <b>1 step</b> up the mountain. Life App, Investment, Training Appt, Mortgage, Auto, Home, LegalShield, ID Theft or Vivint all count.</>,
+    <>Each one is <b>1 step</b> up the mountain. Life App, Investment, Training Appt, Mortgage, Auto, Home, LegalShield, ID Theft, Vivint, Appt Set or Appt Done all count.</>,
     <>Everyone <b>starts at Base Camp</b>. Hit the <b>checkpoints</b> (Ridge, Halfway Camp, High Camp, Peak) to earn a shout-out for the team.</>,
     <>Only log what you <b>really did</b>. The team can see everything in the feed.</>,
     <>Tapped by mistake? Tap <b>Undo</b> on your own entry in the feed.</>,
@@ -12784,8 +12784,8 @@ function RaceGame({data,colors,finishPer,readOnly=false,canReset=false,myTeam=nu
 
 // ── SUMMIT CLIMB ── weekly. Each logged income-producing activity is one step up the mountain.
 // Self-reported (nothing is pulled from other Hub data). Stored in teamGames/summit.
-const TG_SUMMIT_ACTS=["Life App","Investment","Training Appt","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint"];
-const TG_SUMMIT_EMOJI={"Life App":"🛡️","Investment":"📈","Training Appt":"🎓","Mortgage":"🏠","Auto Insurance":"🚗","Home Insurance":"🏡","LegalShield":"⚖️","ID Theft":"🔒","Vivint":"📹"};
+const TG_SUMMIT_ACTS=["Life App","Investment","Training Appt","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint","Appt Set","Appt Done"];
+const TG_SUMMIT_EMOJI={"Life App":"🛡️","Investment":"📈","Training Appt":"🎓","Mortgage":"🏠","Auto Insurance":"🚗","Home Insurance":"🏡","LegalShield":"⚖️","ID Theft":"🔒","Vivint":"📹","Appt Set":"📅","Appt Done":"✅"};
 const TG_SUMMIT_PEAK=10;
 const tgSummitCheckpoints=(peak)=>{
   const p=Math.max(4,Math.round(peak||TG_SUMMIT_PEAK));
@@ -12819,6 +12819,7 @@ function SummitGame({session,data,readOnly=false,colors={}}){
   const [editPeak,setEditPeak]=useState("");
   const [adminMsg,setAdminMsg]=useState("");
   const [pos,setPos]=useState([]);
+  const [cpPts,setCpPts]=useState([]);
   const [openP,setOpenP]=useState({});
   const canvasRef=useRef(null);
   const trailRef=useRef(null);
@@ -12833,7 +12834,7 @@ function SummitGame({session,data,readOnly=false,colors={}}){
   },[]);
 
   const d=doc_||{};
-  const acts=(d.activities&&d.activities.length)?d.activities:TG_SUMMIT_ACTS;
+  const acts=(d.activities&&d.activities.length)?(d.apptAdded?d.activities:[...d.activities,...["Appt Set","Appt Done"].filter(x=>d.activities.indexOf(x)<0)]):TG_SUMMIT_ACTS; // a saved list gets the two appointment options added once; after an admin saves the list, it is exactly theirs
   const peak=Math.max(4,Number(d.peak)||TG_SUMMIT_PEAK);
   const cps=tgSummitCheckpoints(peak);
   const log=(d.week===week&&d.log)||[];
@@ -12854,6 +12855,7 @@ function SummitGame({session,data,readOnly=false,colors={}}){
     const el=trailRef.current;if(!el) return;
     const len=el.getTotalLength();
     const tops=climbers.filter(c=>c.n>=peak);
+    setCpPts(cps.map(c=>el.getPointAtLength(len*Math.min(c.at,peak)/peak)));
     setPos(climbers.map((c,i)=>{
       const f=Math.min(c.n,peak)/peak;const p=el.getPointAtLength(len*f);
       const top=c.n>=peak;
@@ -12911,7 +12913,7 @@ function SummitGame({session,data,readOnly=false,colors={}}){
     const list=editActs.map(x=>String(x||"").trim().slice(0,30)).filter(Boolean);
     if(!list.length){setAdminMsg("Add at least one activity.");return;}
     const pk=Math.max(4,Math.min(100,Number(editPeak)||TG_SUMMIT_PEAK));
-    await runTx(cur=>({...cur,activities:list,peak:pk,updatedAt:new Date().toISOString()}));
+    await runTx(cur=>({...cur,activities:list,apptAdded:true,peak:pk,updatedAt:new Date().toISOString()}));
     setAdminMsg("✓ Saved.");
   };
   const openAdmin=()=>{if(!showAdmin){setEditActs(acts.slice());setEditPeak(String(peak));setAdminMsg("");}setShowAdmin(v=>!v);};
@@ -12947,15 +12949,20 @@ function SummitGame({session,data,readOnly=false,colors={}}){
     <div style={{display:"grid",gridTemplateColumns:wide?"minmax(0,1.5fr) minmax(0,1fr)":"1fr",gap:14,alignItems:"start"}}>
       <div>
         <div style={card}>
-          <svg viewBox="0 0 900 380" style={{width:"100%",display:"block"}} role="img" aria-label="Mountain">
-            <rect width="900" height="380" rx="16" fill="#e0f2fe"/>
-            <polygon points="30,360 450,40 870,360" fill="#94a3b8"/><polygon points="450,40 525,98 485,90 450,122 415,90 375,100" fill="#fff"/><polygon points="30,360 200,230 360,360" fill="#78909c"/>
-            <path ref={trailRef} d="M110,352 C200,300 250,300 300,250 S380,190 400,150 S440,90 450,52" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="7 8" opacity=".85"/>
-            <g fontSize="13" fontWeight="800" fill="#0f172a">
-              <text x="128" y="346">⛺ Base Camp · start</text>
-              {cps.slice(0,3).map((c,i)=><text key={i} x={cpLabelPos[i][0]} y={cpLabelPos[i][1]} textAnchor={cpLabelPos[i][2]||"start"}>{c.l} · {c.at}</text>)}
-              <text x="600" y="40">{cps[3].l} · {cps[3].at}</text>
-            </g>
+          <svg viewBox="0 0 900 400" style={{width:"100%",display:"block"}} role="img" aria-label="Mountain">
+            <defs><linearGradient id="sumSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fde68a"/><stop offset=".55" stopColor="#fdba74"/><stop offset="1" stopColor="#fca5a5"/></linearGradient></defs>
+            <rect width="900" height="400" rx="16" fill="url(#sumSky)"/>
+            <circle cx="740" cy="90" r="42" fill="#fff7ed" opacity=".9"/>
+            <polygon points="520,360 700,170 900,360" fill="#9a7b8f"/><polygon points="0,360 150,220 330,360" fill="#8b7090"/>
+            <polygon points="40,360 450,40 860,360" fill="#7c6a8f"/>
+            <polygon points="450,40 520,100 485,94 450,128 415,94 380,104" fill="#fff"/>
+            <polygon points="450,40 520,100 485,94 450,128 470,70" fill="#e2e8f0"/>
+            <rect y="352" width="900" height="48" fill="#14532d"/>
+            {Array.from({length:16}).map((_,i)=><g key={"t"+i} transform={`translate(${30+i*52+(i%3)*9},${350-(i%4)*5})`}><polygon points="0,-34 12,-6 -12,-6" fill="#166534"/><polygon points="0,-22 15,4 -15,4" fill="#15803d"/><rect x="-2" y="4" width="4" height="8" fill="#78350f"/></g>)}
+            <path ref={trailRef} d="M110,340 C190,322 240,300 290,268 S380,212 420,178 S440,118 450,92 S454,66 450,52" fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="8 8" strokeLinecap="round" opacity=".95"/>
+            <text x="110" y="334" textAnchor="middle" fontSize="20">⛺</text>
+            <text x="128" y="378" fontSize="13" fontWeight="800" fill="#fff">Base Camp · start</text>
+            {cpPts.map((pt,i)=>cps[i]&&<g key={"cp"+i}><circle cx={pt.x} cy={pt.y} r="6" fill="#fff" stroke="#b45309" strokeWidth="3"/><text x={pt.x+(i===3?14:12)} y={pt.y+4} fontSize="13" fontWeight="800" fill="#451a03">{cps[i].l} · {cps[i].at}</text></g>)}
             {climbers.map((c,i)=>pos[i]&&<g key={(c.ownerId||c.name)} style={{transform:`translate(${pos[i].x}px,${pos[i].y}px)`,transition:"transform .9s ease"}}>
               {pos[i].top&&<text y="-20" textAnchor="middle" fontSize="16">👑</text>}
               <text y="6" textAnchor="middle" fontSize={(c.ownerId===me||pos[i].top)?30:24}>🚶</text>
