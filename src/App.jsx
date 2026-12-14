@@ -12441,7 +12441,7 @@ function useTgSettings(){
   return st;
 }
 const tgGameOf=(st)=>((st&&st.game)||"bingo");
-const TG_GAMES={bingo:{e:"🎯",n:"Bingo"},race:{e:"🏁",n:"Team Race"},summit:{e:"⛰️",n:"Summit Climb"},pie:{e:"🥧",n:"Team Pie"},monopoly:{e:"🎩",n:"Team Monopoly"}};
+const TG_GAMES={bingo:{e:"🎯",n:"Bingo"},race:{e:"🏁",n:"Team Race"},summit:{e:"⛰️",n:"Summit Climb"},pie:{e:"🥧",n:"Team Pie"},wheel:{e:"🎡",n:"Team Wheel"},monopoly:{e:"🎩",n:"Team Monopoly"}};
 const TG_RACE_FINISH_DEFAULT=60;
 const tgHowKey=(g,id)=>"nl_tg_how_"+g+"_"+(id||"x");
 const tgHowClosed=(g,id)=>{try{return localStorage.getItem(tgHowKey(g,id))==="1";}catch(e){return false;}};
@@ -12470,6 +12470,13 @@ function TgHowTo({game,uid,open,setOpen}){
     <>If every property is owned, a <b>new round</b> starts. Everything you own stays yours.</>,
     <>Your <b>net worth</b> is game money. The <b>team with the highest net worth when the week ends Sunday night wins</b>, and the game runs the whole week.</>,
     <>This game runs on the <b>honor system</b>. Please be honest with your results in the Scorecard and Production tab.</>,
+  ]:game==="wheel"?[
+    <>Every time you <b>do something that earns income</b>, tap it under the wheel. That <b>spins the wheel</b> for you.</>,
+    <>Land on a <b>dollar space</b> and you <b>pick a letter</b>. Every copy of that letter in the puzzle earns that amount for <b>your team's bank</b>.</>,
+    <><b>FREE VOWEL</b> lets you pick a vowel ($150 each). <b>MYSTERY</b> reveals a letter for you ($500 each).</>,
+    <>A wrong letter earns $0, but your step still counts. Each letter can only be called once, and everyone can see <b>who called what</b>.</>,
+    <>Think you know it? Tap <b>I know it</b> and type the phrase. Right: <b>+$2,500</b> for your team and a new puzzle starts. Wrong: <b>−$500</b>.</>,
+    <>The team with the <b>most game money on Sunday night wins</b>. It resets every Monday. It's game money only and has nothing to do with real production.</>,
   ]:game==="pie"?[
     <>Every time you <b>do something that earns income</b>, tap it on <b>My pie</b>.</>,
     <>Your pie has <b>9 wedges</b>, one for each kind: Life App, Investment, Training Appt, Mortgage, Auto, Home, LegalShield, ID Theft and Vivint.</>,
@@ -12498,7 +12505,7 @@ function TgHowTo({game,uid,open,setOpen}){
   ];
   return <div style={{background:"#f0fdf4",border:"2px solid #86efac",borderRadius:14,padding:"14px 16px",marginBottom:14}}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-      <div style={{fontSize:15,fontWeight:800,color:"#166534"}}>{game==="bingo"?"How to play Bingo":game==="summit"?"How to play Summit Climb":game==="pie"?"How to play Team Pie":game==="monopoly"?"How to play Team Monopoly":"How the Team Race works"}</div>
+      <div style={{fontSize:15,fontWeight:800,color:"#166534"}}>{game==="bingo"?"How to play Bingo":game==="summit"?"How to play Summit Climb":game==="pie"?"How to play Team Pie":game==="wheel"?"How to play Team Wheel":game==="monopoly"?"How to play Team Monopoly":"How the Team Race works"}</div>
       <button onClick={()=>{tgHowSet(game,uid,true);setOpen(false);}} style={{border:"none",background:"none",fontSize:13,fontWeight:800,color:"#166534",cursor:"pointer"}}>Got it ✕</button>
     </div>
     <ol style={{margin:0,paddingLeft:20,fontSize:14,lineHeight:1.7,color:C.text}}>{steps.map((x,i)=><li key={i}>{x}</li>)}</ol>
@@ -13797,6 +13804,411 @@ function PieGame({session,data,readOnly=false,colors={}}){
   </div>;
 }
 
+// ── TEAM WHEEL ── weekly. Wheel of Fortune style: tap what you did, the wheel spins, pick a letter, every copy of it earns the
+// dollar amount (game money) for your team's bank. Solve the puzzle for a bonus and the next puzzle starts. Stored in teamGames/wheel.
+const TG_WHEEL_ACTS=["Life App","Investment","Training Appt","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint","Appt Set","Appt Done"];
+const TG_WHEEL_SEG=[
+  {t:"$300",c:"#2563eb",k:"d",a:300},{t:"$500",c:"#f8fafc",k:"d",a:500},{t:"$250",c:"#16a34a",k:"d",a:250},{t:"$700",c:"#e11d48",k:"d",a:700},
+  {t:"FREE\nVOWEL",c:"#9333ea",k:"v"},{t:"$400",c:"#f59e0b",k:"d",a:400},{t:"$1,000",c:"#0891b2",k:"d",a:1000},{t:"$350",c:"#f8fafc",k:"d",a:350},
+  {t:"$600",c:"#16a34a",k:"d",a:600},{t:"MYSTERY\n$500",c:"#475569",k:"m"},{t:"$450",c:"#e11d48",k:"d",a:450},{t:"$800",c:"#f59e0b",k:"d",a:800},
+  {t:"$2,500\nJACKPOT",c:"#0d9488",k:"d",a:2500,f:1},{t:"$300",c:"#2563eb",k:"d",a:300},{t:"FREE\nVOWEL",c:"#9333ea",k:"v"},{t:"$500",c:"#f8fafc",k:"d",a:500}];
+const TG_WHEEL_PUZ=[
+  {cat:"Our Mission",phrase:"PROTECT FAMILIES BUILD LEGACIES"},
+  {cat:"Our Motto",phrase:"SERVE FIRST THE REST FOLLOWS"},
+  {cat:"Our Habits",phrase:"EVERY CONVERSATION PLANTS A SEED"},
+  {cat:"Our Goal",phrase:"FINANCIAL FREEDOM FOR EVERY FAMILY"},
+  {cat:"Our Team",phrase:"BETTER TOGETHER THAN ALONE"},
+  {cat:"Our Mindset",phrase:"CONSISTENCY BEATS TALENT EVERY TIME"},
+  {cat:"Our Why",phrase:"SOMEONE IS COUNTING ON US"},
+  {cat:"Our Standard",phrase:"TEN CONTACTS EVERY SINGLE DAY"},
+  {cat:"Our Culture",phrase:"WIN AS A TEAM CELEBRATE AS A TEAM"},
+  {cat:"Our Promise",phrase:"WE SHOW UP FOR OUR CLIENTS"},
+  {cat:"Money Wisdom",phrase:"PAY YOURSELF FIRST"},
+  {cat:"Money Wisdom",phrase:"START SAVING TODAY NOT TOMORROW"},
+  {cat:"Money Wisdom",phrase:"A BUDGET TELLS YOUR MONEY WHERE TO GO"},
+  {cat:"Money Wisdom",phrase:"COMPOUND INTEREST IS A SLOW MIRACLE"},
+  {cat:"Money Wisdom",phrase:"PROTECT WHAT YOU LOVE MOST"},
+  {cat:"Money Wisdom",phrase:"LIFE INSURANCE IS LOVE IN ACTION"},
+  {cat:"Money Wisdom",phrase:"THE BEST TIME TO START WAS YESTERDAY"},
+  {cat:"Money Wisdom",phrase:"SMALL STEPS BUILD BIG WEALTH"},
+  {cat:"Money Wisdom",phrase:"DEBT IS A DREAM THIEF"},
+  {cat:"Money Wisdom",phrase:"PLAN FOR THE RAINY DAY"},
+  {cat:"Hustle",phrase:"DIAL THE NEXT NUMBER"},
+  {cat:"Hustle",phrase:"EVERY NO GETS YOU CLOSER TO A YES"},
+  {cat:"Hustle",phrase:"ACTIVITY CREATES OPPORTUNITY"},
+  {cat:"Hustle",phrase:"DO THE WORK THEN CELEBRATE"},
+  {cat:"Hustle",phrase:"CONSISTENCY IS THE SECRET SAUCE"},
+  {cat:"Hustle",phrase:"SHOW UP EVEN WHEN IT IS HARD"},
+  {cat:"Hustle",phrase:"PROGRESS OVER PERFECTION"},
+  {cat:"Hustle",phrase:"BELIEVE IN THE PROCESS"},
+  {cat:"Hustle",phrase:"RESULTS COME FROM DAILY HABITS"},
+  {cat:"Hustle",phrase:"BE THE ENERGY YOU WANT TO ATTRACT"},
+  {cat:"Teamwork",phrase:"ALONE WE GO FAST TOGETHER WE GO FAR"},
+  {cat:"Teamwork",phrase:"LIFT AS YOU CLIMB"},
+  {cat:"Teamwork",phrase:"TEAMWORK MAKES THE DREAM WORK"},
+  {cat:"Teamwork",phrase:"CHEER LOUD FOR YOUR TEAMMATES"},
+  {cat:"Teamwork",phrase:"SUCCESS LOVES A STRONG TEAM"},
+  {cat:"Teamwork",phrase:"GREAT TEAMS FOLLOW UP"},
+  {cat:"Teamwork",phrase:"ONE TEAM ONE GOAL"},
+  {cat:"Teamwork",phrase:"WE RISE BY LIFTING OTHERS"},
+  {cat:"Sayings",phrase:"PRACTICE MAKES PROGRESS"},
+  {cat:"Sayings",phrase:"FORTUNE FAVORS THE BOLD"},
+  {cat:"Sayings",phrase:"THE EARLY BIRD GETS THE WORM"},
+  {cat:"Sayings",phrase:"ROME WAS NOT BUILT IN A DAY"},
+  {cat:"Sayings",phrase:"ACTIONS SPEAK LOUDER THAN WORDS"},
+  {cat:"Sayings",phrase:"DREAM BIG START SMALL"},
+  {cat:"Sayings",phrase:"KEEP YOUR EYES ON THE PRIZE"},
+  {cat:"Sayings",phrase:"THE HEART OF AMERICA IS HOME"},
+  {cat:"Sayings",phrase:"A JOURNEY BEGINS WITH A SINGLE STEP"},
+  {cat:"Sayings",phrase:"WHEN THE GOING GETS TOUGH KEEP GOING"},
+  {cat:"Family",phrase:"FAMILY COMES FIRST"},
+  {cat:"Family",phrase:"LEAVE A LEGACY NOT A BURDEN"},
+];
+const TG_WHEEL_SOLVE=2500,TG_WHEEL_WRONG=500,TG_WHEEL_VOWEL=150,TG_WHEEL_MYST=500;
+const tgWNorm=(s)=>String(s||"").toUpperCase().replace(/[^A-Z ]/g," ").replace(/\s+/g," ").trim().slice(0,60);
+const tgWFmt=(n)=>"$"+Number(n||0).toLocaleString();
+const tgWCur=(d)=>{
+  const c=d&&d.cur,ph=c?tgWNorm(c.phrase):"";
+  return ph?{cat:c.cat||"Puzzle",phrase:ph,id:c.id||null}:{cat:"",phrase:"",id:null,none:true};
+};
+// Picks the next puzzle at random from the 50 built-in phrases plus any phrases admins added, using each one before any repeats
+function tgWPick(cur){
+  const pool=[...TG_WHEEL_PUZ.map((p,i)=>({id:"p"+i,cat:p.cat,phrase:p.phrase})),...(cur.extra||[]).map(p=>({id:p.id,cat:p.cat,phrase:p.phrase}))].filter(p=>tgWNorm(p.phrase).length>=3);
+  let used=(cur.used||[]).slice(),avail=pool.filter(p=>used.indexOf(p.id)<0);
+  if(!avail.length){used=[];avail=pool;}
+  const pk=avail[Math.floor(Math.random()*avail.length)];
+  return {...cur,cur:{id:pk.id,cat:pk.cat,phrase:tgWNorm(pk.phrase)},used:[...used,pk.id].slice(-300),called:{},calledSeq:[],pend:{}};
+}
+function tgWSolve(cur,o){
+  const cp=tgWCur(cur),tk=o.team||"__other";
+  const sol={phrase:cp.phrase,cat:cp.cat,who:o.who,team:o.team||null,earn:TG_WHEEL_SOLVE,at:o.iso,auto:!!o.auto};
+  const entry={id:"s"+Date.now()+"-"+Math.random().toString(36).slice(2,6),ownerId:o.whoId,name:o.who,team:o.team||null,activity:"Solved",text:"SOLVED the puzzle · +"+tgWFmt(TG_WHEEL_SOLVE),at:o.iso};
+  return tgWPick({...cur,bank:{...(cur.bank||{}),[tk]:((cur.bank||{})[tk]||0)+TG_WHEEL_SOLVE},
+    solved:[sol,...(cur.solved||[])].slice(0,50),log:[entry,...(cur.log||[])].slice(0,200),lastEvent:{id:entry.id,name:o.who,phrase:cp.phrase,team:o.team||null,at:o.iso}});
+}
+function tgWApply(cur,o){
+  const ph=tgWCur(cur).phrase,tk=o.team||"__other";
+  const n=ph.split("").filter(c=>c===o.l).length,earn=o.flat?(n?o.per:0):n*o.per;
+  let next={...cur,called:{...(cur.called||{}),[o.l]:{n,who:o.who,whoId:o.whoId,team:o.team||null,earn,act:o.act,at:o.iso}},calledSeq:[...(cur.calledSeq||[]),o.l],
+    bank:{...(cur.bank||{}),[tk]:((cur.bank||{})[tk]||0)+earn}};
+  const entry={id:o.logId,ownerId:o.whoId,name:o.who,team:o.team||null,activity:o.act,text:(o.prefix||"")+o.l+(n?" ✓ · +"+tgWFmt(earn):" ✗ · $0"),at:o.iso};
+  next.log=[entry,...(cur.log||[])].slice(0,200);
+  const need=[...new Set(ph.replace(/ /g,"").split(""))];
+  if(need.every(c=>next.called[c])) next=tgWSolve(next,{who:o.who,whoId:o.whoId,team:o.team,iso:o.iso,auto:true});
+  return {next,n,earn};
+}
+function WheelGame({session,data,readOnly=false,colors={}}){
+  const me=session&&session.id;
+  const isSuper=!!(session&&session.role==="superadmin");
+  const isAdmin=!!(session&&(session.role==="admin"||session.role==="superadmin"));
+  const myName=tgShortName(session&&session.name);
+  const myTeam=tgMyTeam(session,data);
+  const admins=(data&&data.admins)||[];
+  const week=getWeekStart();
+  const [doc_,setDoc_]=useState(null);
+  const [loadErr,setLoadErr]=useState(false);
+  const [banner,setBanner]=useState(null);
+  const [saveStatus,setSaveStatus]=useState(null);
+  const [msg,setMsg]=useState(null);
+  const [anim,setAnim]=useState(false);
+  const [rot,setRot]=useState(0);
+  const [spinAct,setSpinAct]=useState("");
+  const [solveOpen,setSolveOpen]=useState(false);
+  const [solveText,setSolveText]=useState("");
+  const [showAdmin,setShowAdmin]=useState(false);
+  const [newCat,setNewCat]=useState("");
+  const [newPhrase,setNewPhrase]=useState("");
+  const [adminMsg,setAdminMsg]=useState("");
+  const canvasRef=useRef(null);
+  const seenRef=useRef(undefined);
+  const bannerTimer=useRef(null);
+  const savedTimer=useRef(null);
+  const busyRef=useRef(false);
+  const initRef=useRef(false);
+  const boardRef=useRef(null);
+  const ref=doc(db,"teamGames","wheel");
+  useEffect(()=>{
+    const unsub=onSnapshot(ref,snap=>{setDoc_(snap.exists()?snap.data():{});setLoadErr(false);},err=>{console.warn("Wheel load failed:",err);setLoadErr(true);setDoc_(d=>d||{});});
+    return ()=>{unsub();clearTimeout(bannerTimer.current);clearTimeout(savedTimer.current);};
+  },[]);
+  const d=doc_||{};
+  const fresh=d.week===week;
+  const cp=tgWCur(d),phrase=cp.phrase;
+  const called=(fresh&&d.called)||{};
+  const seq=(fresh&&d.calledSeq)||[];
+  const bank=(fresh&&d.bank)||{};
+  const solved=(fresh&&d.solved)||[];
+  const log=(fresh&&d.log)||[];
+  const pend=(fresh&&d.pend&&me&&d.pend[me])||null;
+  const psg=pend?TG_WHEEL_SEG[pend.idx]:null;
+  const picking=!!psg&&!anim;
+  const canLog=!readOnly&&!!me;
+  const tcol=(t)=>(!t||t==="__other")?"#6b7280":tgTeamColor(admins,colors,t);
+  const history=d.history||[];
+  const writeRetry=async(fn)=>{
+    setSaveStatus("saving");
+    const ok=()=>{setSaveStatus("saved");clearTimeout(savedTimer.current);savedTimer.current=setTimeout(()=>setSaveStatus(s=>s==="saved"?null:s),2000);};
+    try{await fn();ok();return true;}catch(e1){await new Promise(r=>setTimeout(r,1200));try{await fn();ok();return true;}catch(e2){console.warn("Wheel save failed",e2);setSaveStatus("failed");return false;}}
+  };
+  // Read-modify-write; a new Monday archives last week's banks and starts everyone fresh (the puzzle list keeps going)
+  const runTx=(fn)=>writeRetry(()=>runTransaction(db,async(tx)=>{
+    const snap=await tx.get(ref);
+    let cur=snap.exists()?snap.data():{};
+    if(cur.week!==week){
+      let hist=(cur.history||[]).slice();
+      if(cur.week&&cur.bank&&Object.keys(cur.bank).length) hist.unshift({week:cur.week,bank:cur.bank,solved:(cur.solved||[]).length});
+      cur=tgWPick({...cur,week,bank:{},solved:[],log:[],lastEvent:null,history:hist.slice(0,12)});
+    }
+    if(!cur.cur) cur=tgWPick(cur);
+    const next=fn(cur);
+    if(!next) return;
+    tx.set(ref,next);
+  }));
+  const newId=()=>Date.now()+"-"+Math.random().toString(36).slice(2,7);
+  const doSpin=async(act)=>{
+    if(!canLog||anim||pend||busyRef.current||cp.none) return;
+    busyRef.current=true;setMsg(null);
+    let res=null;
+    await runTx(cur=>{
+      res=null;
+      if((cur.pend||{})[me]) return null;
+      const iso=new Date().toISOString(),id=newId();
+      const idx=Math.floor(Math.random()*TG_WHEEL_SEG.length),sg=TG_WHEEL_SEG[idx];
+      const ph=tgWCur(cur).phrase,cl=cur.called||{};
+      const base={...cur,updatedAt:iso};
+      const mk={who:myName,whoId:me,team:myTeam||null,act,iso,logId:id};
+      const noteOnly=(t)=>({...base,log:[{id,ownerId:me,name:myName,team:myTeam||null,activity:act,text:t,at:iso},...(cur.log||[])].slice(0,200)});
+      if(sg.k==="m"){
+        const pool=[...new Set(ph.replace(/ /g,"").split(""))].filter(c=>"AEIOU".indexOf(c)<0&&!cl[c]);
+        if(!pool.length){res={idx,text:"MYSTERY! No letters left to reveal. Your step still counts."};return noteOnly("mystery · none left");}
+        const l=pool[Math.floor(Math.random()*pool.length)];
+        const r=tgWApply(base,{...mk,l,per:TG_WHEEL_MYST,prefix:"mystery "});
+        res={idx,text:"MYSTERY! "+r.n+" "+l+(r.n>1?"s":"")+" revealed free: +"+tgWFmt(r.earn)};
+        return r.next;
+      }
+      if(sg.k==="v"&&"AEIOU".split("").every(c=>cl[c])){res={idx,text:"FREE VOWEL! No vowels left to pick. Your step still counts."};return noteOnly("free vowel · none left");}
+      res={idx,pick:true};
+      return {...base,pend:{...(cur.pend||{}),[me]:{id,idx,act,at:iso}}};
+    });
+    busyRef.current=false;
+    if(!res) return;
+    const n=TG_WHEEL_SEG.length;
+    setSpinAct(act);setAnim(true);
+    setRot(r0=>Math.ceil(r0/360)*360+360*6+(360-(res.idx+.5)*360/n));
+    const txt=res.text,wantPick=!!res.pick;
+    setTimeout(()=>{setAnim(false);if(txt) setMsg({t:"🎡 "+txt,k:"ok"});if(wantPick&&boardRef.current&&boardRef.current.scrollIntoView) boardRef.current.scrollIntoView({behavior:"smooth",block:"start"});},4400);
+  };
+  const doPick=async(l)=>{
+    if(!picking||busyRef.current) return;
+    if(called[l]||(psg.k==="v"&&"AEIOU".indexOf(l)<0)) return;
+    busyRef.current=true;setMsg(null);
+    let res=null;
+    await runTx(cur=>{
+      res=null;
+      const p=(cur.pend||{})[me];if(!p) return null;
+      const sg=TG_WHEEL_SEG[p.idx],cl=cur.called||{};
+      if(cl[l]||(sg.k==="v"&&"AEIOU".indexOf(l)<0)) return null;
+      const per=sg.k==="v"?TG_WHEEL_VOWEL:sg.a,iso=new Date().toISOString();
+      const r=tgWApply({...cur,updatedAt:iso},{l,per,flat:!!sg.f,who:myName,whoId:me,team:myTeam||null,act:p.act,iso,logId:p.id});
+      res={n:r.n,earn:r.earn,per,l,flat:!!sg.f};
+      if(!r.next.cur||!cur.cur||r.next.cur.id!==cur.cur.id) return r.next;
+      const np={...(cur.pend||{})};delete np[me];
+      return {...r.next,pend:np};
+    });
+    busyRef.current=false;
+    if(!res){setMsg({t:"That letter was just taken, or the spin was already used. Pick another.",k:"no"});return;}
+    setMsg(res.n?{t:res.n+" "+res.l+(res.n>1?"s":"")+" revealed! 🎉 "+(res.flat?"JACKPOT! +"+tgWFmt(res.earn)+" for your team":res.n+" × "+tgWFmt(res.per)+" = +"+tgWFmt(res.earn)+" for your team"),k:"ok"}:{t:"No "+res.l+" in the puzzle. $0, but your step still counts.",k:"no"});
+  };
+  const doSolve=async()=>{
+    const g=tgWNorm(solveText);if(!g||!canLog||busyRef.current) return;
+    busyRef.current=true;let res=null;
+    await runTx(cur=>{
+      res=null;
+      const iso=new Date().toISOString(),tk=myTeam||"__other",ph=tgWCur(cur).phrase;
+      if(g===ph){res="ok";return tgWSolve({...cur,updatedAt:iso},{who:myName,whoId:me,team:myTeam||null,iso});}
+      res="no";
+      const entry={id:newId(),ownerId:me,name:myName,team:myTeam||null,activity:"Solved",text:"guessed wrong · −"+tgWFmt(TG_WHEEL_WRONG),at:iso};
+      return {...cur,bank:{...(cur.bank||{}),[tk]:Math.max(0,((cur.bank||{})[tk]||0)-TG_WHEEL_WRONG)},log:[entry,...(cur.log||[])].slice(0,200),updatedAt:iso};
+    });
+    busyRef.current=false;setSolveText("");
+    if(res==="ok"){setSolveOpen(false);setMsg({t:"🎡 You solved it! +"+tgWFmt(TG_WHEEL_SOLVE)+" for your team 👑",k:"win"});}
+    else if(res==="no") setMsg({t:"Not quite. −"+tgWFmt(TG_WHEEL_WRONG)+" for your team. Keep guessing!",k:"no"});
+  };
+  // Admins can add phrases but never see the puzzle on the board or the built-in list. Added phrases show masked.
+  const addPhrase=async()=>{
+    if(!isAdmin) return;
+    const ph=tgWNorm(newPhrase);
+    if(ph.length<3||ph.replace(/ /g,"").length<3){setAdminMsg("Type a phrase with at least 3 letters.");return;}
+    const cat=String(newCat||"").trim().slice(0,30)||"Puzzle";
+    await runTx(cur=>({...cur,extra:[...(cur.extra||[]),{id:"x"+Date.now()+Math.random().toString(36).slice(2,5),cat,phrase:ph,by:myName,at:new Date().toISOString()}].slice(0,200),updatedAt:new Date().toISOString()}));
+    setNewCat("");setNewPhrase("");setAdminMsg("✓ Added. It's in the mix now and stays hidden.");
+  };
+  const removePhrase=async(id)=>{
+    if(!isAdmin) return;
+    await runTx(cur=>({...cur,extra:(cur.extra||[]).filter(x=>x.id!==id),updatedAt:new Date().toISOString()}));
+  };
+  const skipPuzzle=async()=>{
+    if(!isAdmin) return;
+    await runTx(cur=>({...tgWPick(cur),updatedAt:new Date().toISOString()}));
+    setAdminMsg("✓ Skipped. A new puzzle is on the board.");
+  };
+  // The first person to open the game each week sets up the puzzle (so everyone sees the same one)
+  useEffect(()=>{
+    if(doc_===null||initRef.current||!canLog) return;
+    if(doc_.cur&&doc_.week===week) return;
+    initRef.current=true;
+    runTx(c=>c);
+  },[doc_===null,doc_&&doc_.cur&&doc_.cur.id,doc_&&doc_.week]);
+  // Banner + confetti for everyone when a puzzle is solved
+  const ev=fresh?d.lastEvent:null;
+  useEffect(()=>{
+    if(doc_===null) return;
+    const show=(x)=>{setBanner(x);tgFireConfetti(canvasRef.current,true);clearTimeout(bannerTimer.current);bannerTimer.current=setTimeout(()=>setBanner(null),10000);};
+    if(seenRef.current===undefined){seenRef.current=ev?ev.id:null;if(ev&&Date.now()-new Date(ev.at).getTime()<90000) show(ev);return;}
+    if(ev&&ev.id!==seenRef.current){seenRef.current=ev.id;show(ev);}
+  },[ev&&ev.id,doc_===null]);
+  const card={background:"white",border:`1px solid ${C.border}`,borderRadius:16,padding:dv(14,18),marginBottom:14};
+  const [wide,setWide]=useState(typeof window!=="undefined"?window.innerWidth>=760:true);
+  useEffect(()=>{const f=()=>setWide(window.innerWidth>=760);window.addEventListener("resize",f);return ()=>window.removeEventListener("resize",f);},[]);
+  if(doc_===null) return <div style={{...card,textAlign:"center",color:C.textMid,fontSize:14}}>Loading the wheel...</div>;
+  const L26="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const teamList=admins.map(a=>({id:a.id,name:tgShortName(a.name).split(" ")[0]+"'s team"}));
+  if(bank.__other||log.some(e=>!e.team||!admins.some(a=>a.id===e.team))) teamList.push({id:"__other",name:"Other players"});
+  const teamRows=teamList.map(t=>({...t,money:bank[t.id]||0,col:tcol(t.id)}));
+  const topMoney=Math.max(0,...teamRows.map(t=>t.money));
+  const lead=topMoney>0&&teamRows.filter(t=>t.money===topMoney).length===1?teamRows.find(t=>t.money===topMoney).id:null;
+  const teamName=(id)=>{const t=teamList.find(x=>x.id===id);return t?t.name:"a team";};
+  const n=TG_WHEEL_SEG.length,R=108,Ro=126;
+  const polar=(r,a)=>[(r*Math.cos(a)),(r*Math.sin(a))];
+  const status=anim?{t:"🎡 Spinning for "+spinAct+"...",k:""}
+    :picking?{t:psg.k==="v"?"🎡 FREE VOWEL! Pick a vowel above (A E I O U). Each one in the puzzle earns "+tgWFmt(TG_WHEEL_VOWEL):"🎡 "+(psg.f?"JACKPOT "+tgWFmt(psg.a)+"! Pick a letter above. If it's in the puzzle your team earns "+tgWFmt(psg.a)+" flat":tgWFmt(psg.a)+"! Pick a letter above. Each one in the puzzle earns "+tgWFmt(psg.a)),k:""}
+    :msg?msg:{t:canLog?"Tap what you did below to spin the wheel":"Preview — spinning is turned off here.",k:""};
+  const sty={ok:{background:"#14532d",color:"#bbf7d0"},no:{background:"#7f1d1d",color:"#fecaca"},win:{background:"#fde047",color:"#1e1b4b"},"":{background:"rgba(255,255,255,.08)",color:"white"}};
+  const shown=phrase.replace(/ /g,"").split("").filter(c=>called[c]).length,total=phrase.replace(/ /g,"").length;
+  const alphaClick=(l)=>{
+    if(picking){doPick(l);return;}
+    const c=called[l];if(c) setMsg({t:l+(c.n?" ✓":" ✗")+" · called by "+c.who+" ("+teamName(c.team||"__other")+") · "+(c.earn?"+"+tgWFmt(c.earn):"$0"),k:""});
+  };
+  return <div>
+    <style>{`@keyframes tgwpop{0%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}@keyframes tgwglow{from{box-shadow:0 0 0 rgba(253,224,71,0)}to{box-shadow:0 0 8px rgba(253,224,71,.9)}}@keyframes tgwtick{50%{transform:translateX(-50%) rotate(-14deg)}}`}</style>
+    <canvas ref={canvasRef} style={{position:"fixed",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:50}}/>
+    {readOnly&&<div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:10,padding:"9px 14px",marginBottom:12,fontSize:13,color:C.textMid}}>Preview — spinning is turned off here.</div>}
+    {saveStatus==="saving"&&<div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:10,padding:"9px 14px",marginBottom:12,fontSize:12,color:C.textMid}}>⏳ Saving...</div>}
+    {saveStatus==="failed"&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:12,color:"#991b1b",fontWeight:700}}>⚠️ Didn't save. Check your connection and try again.</div>}
+    {loadErr&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:13,color:"#991b1b"}}>Couldn't load the game. Refresh and try again.</div>}
+    {banner&&<div style={{background:"linear-gradient(135deg,#0f172a,#1e3a8a)",color:"white",borderRadius:14,padding:14,textAlign:"center",marginBottom:12,fontWeight:800,fontSize:18,border:"3px solid #fbbf24"}}>
+      🎡 {banner.name} solved the puzzle! 🎡<div style={{fontSize:14,fontWeight:700,marginTop:3,color:"#fde68a"}}>{banner.phrase}</div><div style={{fontSize:13,fontWeight:600,marginTop:2}}>+{tgWFmt(TG_WHEEL_SOLVE)} for {teamName(banner.team||"__other")}. A new puzzle is on the board!</div></div>}
+    <div style={{display:"grid",gridTemplateColumns:wide?"minmax(0,1.25fr) minmax(0,1fr)":"1fr",gap:14,alignItems:"start"}}>
+      <div>
+        <div style={{borderRadius:18,padding:"14px 12px 16px",background:"radial-gradient(circle at 50% 0%,#312e81,#1e1b4b 60%,#0f0a2e)",color:"white",marginBottom:14,boxShadow:"0 4px 16px rgba(0,0,0,.25)"}}>
+          <div style={{textAlign:"center",fontWeight:900,letterSpacing:3,color:"#fde047",fontSize:15,marginBottom:8,textShadow:"0 2px 0 #92400e"}}>🎡 TEAM WHEEL 🎡</div>
+          <div style={{display:"flex",gap:8,marginBottom:10}}>
+            {teamRows.map(t=><div key={t.id} style={{flex:1,borderRadius:10,padding:"7px 10px",background:t.col,fontWeight:800,fontSize:12,display:"flex",justifyContent:"space-between",alignItems:"center",gap:6}}><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.name}</span><b style={{fontSize:17}}>{tgWFmt(t.money)}</b></div>)}
+          </div>
+          <div ref={boardRef} style={{background:"linear-gradient(135deg,#0f3d2e,#14532d)",borderRadius:12,padding:"12px 8px",border:"3px solid #fbbf24",scrollMarginTop:70}}>
+            <div style={{display:"flex",justifyContent:"space-between",color:"#fde68a",fontWeight:800,fontSize:12,marginBottom:9,letterSpacing:.4,textTransform:"uppercase"}}><span>Category: {cp.cat}</span><span>{shown} of {total} letters</span></div>
+            {cp.none?<div style={{textAlign:"center",color:"#fde68a",fontWeight:800,padding:"14px 0"}}>Getting the puzzle ready...</div>:<div style={{display:"flex",flexWrap:"wrap",gap:"10px 14px",justifyContent:"center"}}>
+              {phrase.split(" ").map((w,wi)=><div key={wi} style={{display:"flex",gap:3}}>{w.split("").map((ch,ci)=>{const on=!!called[ch];return <div key={ci} style={{width:24,height:32,borderRadius:4,background:on?"#fff":"#1e293b",boxShadow:"inset 0 -3px 0 rgba(0,0,0,.3)",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,fontSize:17,color:"#0f172a",border:"1px solid #0f172a",animation:on?"tgwpop .4s":"none"}}>{on?ch:""}</div>;})}</div>)}
+            </div>}
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(13,1fr)",gap:4,marginTop:10}}>
+            {L26.map(l=>{const c=called[l],ok=picking&&!c&&(psg.k!=="v"||"AEIOU".indexOf(l)>=0);
+              return <span key={l} onClick={()=>alphaClick(l)} title={c?l+" · "+c.who:""} style={{textAlign:"center",fontSize:12,fontWeight:800,padding:"5px 0",borderRadius:6,cursor:(ok||c)?"pointer":"default",
+                background:c?(c.n?"#16a34a":"rgba(255,255,255,.05)"):ok?"#fde047":"rgba(255,255,255,.12)",color:c?(c.n?"#fff":"#64748b"):ok?"#1e1b4b":"#c7d2fe",textDecoration:c&&!c.n?"line-through":"none",
+                boxShadow:c?"inset 0 -3px 0 "+tcol(c.team):"none",animation:ok?"tgwglow 1s infinite alternate":"none"}}>{l}</span>;})}
+          </div>
+          <div style={{margin:"10px 0 0",textAlign:"center",fontWeight:800,fontSize:14,minHeight:36,display:"flex",alignItems:"center",justifyContent:"center",borderRadius:10,padding:"6px 10px",...(sty[status.k]||sty[""])}}>{status.t}</div>
+          <div style={{display:"flex",justifyContent:"center",marginTop:16,paddingTop:14}}>
+            <div style={{position:"relative",width:"min(380px,92vw)",aspectRatio:"1"}}>
+              <div style={{position:"absolute",left:"50%",top:-12,transform:"translateX(-50%)",width:0,height:0,borderLeft:"13px solid transparent",borderRight:"13px solid transparent",borderTop:"34px solid #fde047",filter:"drop-shadow(0 3px 2px rgba(0,0,0,.6))",zIndex:3,animation:anim?"tgwtick .12s 12":"none"}}/>
+              <svg viewBox="-130 -130 260 260" style={{width:"100%",height:"100%",display:"block",overflow:"visible"}} role="img" aria-label="Wheel">
+                <circle r={Ro+2} fill="#7c2d12"/><circle r={Ro-2} fill="#fbbf24"/>
+                {Array.from({length:24}).map((_,i)=>{const [x,y]=polar(Ro-8,i*2*Math.PI/24);return <circle key={i} cx={x.toFixed(1)} cy={y.toFixed(1)} r="3.2" fill={i%2?"#fff":"#fef08a"}/>;})}
+                <g style={{transformBox:"fill-box",transformOrigin:"center",transform:`rotate(${rot}deg)`,transition:anim?"transform 4.2s cubic-bezier(.1,.75,.12,1)":"none"}}>
+                  {TG_WHEEL_SEG.map((g,i)=>{
+                    const a0=-Math.PI/2+i*2*Math.PI/n,a1=a0+2*Math.PI/n,am=(a0+a1)/2;
+                    const [x0,y0]=polar(R,a0),[x1,y1]=polar(R,a1),[tx,ty]=polar(R*0.68,am),[px,py]=polar(R+3,a0);
+                    const light=g.c==="#f8fafc",lines=g.t.split("\n");
+                    return <g key={i}><path d={`M0,0 L${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}Z`} fill={g.c} stroke="#fff" strokeWidth="1.5"/>
+                      <text transform={`translate(${tx.toFixed(1)},${ty.toFixed(1)}) rotate(${(am*180/Math.PI).toFixed(1)})`} textAnchor="middle" fontSize={lines.length>1?6:9} fontWeight="900" fill={light?"#1e1b4b":"#fff"}>{lines.map((w,k)=><tspan key={k} x="0" dy={k===0?(lines.length>1?-2:3):7}>{w}</tspan>)}</text>
+                      <circle cx={px.toFixed(1)} cy={py.toFixed(1)} r="2.6" fill="#fff" stroke="#92400e" strokeWidth=".8"/></g>;
+                  })}
+                </g>
+              </svg>
+              <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",width:"23%",aspectRatio:"1",borderRadius:"50%",background:"radial-gradient(circle,#fde047,#f59e0b)",border:"4px solid #fff",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,fontSize:12,color:"#7c2d12",textAlign:"center",lineHeight:1.05,boxShadow:"0 2px 8px rgba(0,0,0,.5)",zIndex:2}}>{anim?<span>GOOD<br/>LUCK</span>:<span>SPIN<br/>BELOW</span>}</div>
+            </div>
+          </div>
+          {canLog&&<><div style={{fontSize:13,fontWeight:800,margin:"14px 0 6px",color:"#e0e7ff"}}>What did you do? <span style={{fontWeight:600,opacity:.7}}>(spins the wheel)</span></div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
+            {TG_WHEEL_ACTS.map(a=><button key={a} disabled={anim||picking||!!pend||cp.none} onClick={()=>doSpin(a)} style={{textAlign:"left",padding:"9px 10px",border:"2px solid rgba(255,255,255,.2)",borderRadius:10,background:"rgba(255,255,255,.08)",color:"white",fontSize:13,fontWeight:700,cursor:(anim||picking||pend)?"default":"pointer",opacity:(anim||picking||pend)?.4:1}}>{(TG_SUMMIT_EMOJI[a]||"➕")+" "+a}</button>)}
+          </div>
+          <button onClick={()=>setSolveOpen(v=>!v)} style={{width:"100%",marginTop:10,padding:12,borderRadius:10,border:"2px solid #fde047",background:"transparent",color:"#fde047",fontWeight:800,fontSize:14,cursor:"pointer"}}>💡 I know it! Solve the puzzle</button>
+          {solveOpen&&<div style={{marginTop:8}}>
+            <input value={solveText} onChange={e=>setSolveText(e.target.value)} placeholder="Type the whole phrase" maxLength={70} style={{width:"100%",padding:10,borderRadius:10,border:"2px solid #fde047",fontSize:14,textTransform:"uppercase",boxSizing:"border-box"}}/>
+            <button onClick={doSolve} style={{marginTop:6,width:"100%",padding:11,border:"none",borderRadius:10,background:"#fde047",color:"#1e1b4b",fontWeight:800,cursor:"pointer"}}>Submit answer</button>
+            <div style={{fontSize:12,opacity:.7,marginTop:5}}>A wrong answer costs your team {tgWFmt(TG_WHEEL_WRONG)}.</div>
+          </div>}</>}
+        </div>
+      </div>
+      <div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text}}>Team bank <span style={{fontSize:12,fontWeight:600,color:C.textMid}}>(game money)</span></div>
+          <div style={{fontSize:12.5,color:C.textMid,marginBottom:8}}>The team with the most money on Sunday night wins the week. This is game money only. It has nothing to do with real production.</div>
+          {teamRows.map(t=><div key={t.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 12px",borderRadius:10,marginBottom:6,color:"white",fontWeight:800,background:t.col}}><span>{t.name} {lead===t.id?"👑":""}</span><span style={{fontSize:18}}>{tgWFmt(t.money)}</span></div>)}
+        </div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text}}>🔤 Letters called</div>
+          <div style={{fontSize:12.5,color:C.textMid,marginBottom:6}}>Who called each letter on this puzzle and what it earned. The colored line under a letter on the board shows the team.</div>
+          {seq.length===0?<div style={{fontSize:13,color:C.textLight}}>No letters called yet.</div>
+            :seq.slice().reverse().map((l,i)=>{const c=called[l]||{};return <div key={l+i} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:i?`1px solid ${C.border}`:"none",fontSize:13,color:C.text}}>
+              <span><b style={{color:tcol(c.team),fontSize:16}}>{l}</b> {c.n?"✓":"✗"} <span style={{color:C.textLight,fontSize:12}}>· {c.who} ({teamName(c.team||"__other")})</span></span>
+              <span style={{color:C.textLight}}>{c.earn?"+"+tgWFmt(c.earn):"$0"}</span></div>;})}
+        </div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text}}>✅ Solved this week</div>
+          {solved.length===0?<div style={{fontSize:13,color:C.textLight,marginTop:4}}>No puzzles solved yet. Who's first?</div>
+            :solved.map((s,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:i?`1px solid ${C.border}`:"none",fontSize:13,color:C.text}}>
+              <span><b>{s.phrase}</b> <span style={{color:C.textLight,fontSize:12}}>· {s.who}{s.auto?" (last letter)":""}</span></span><span style={{color:C.textLight,whiteSpace:"nowrap"}}>+{tgWFmt(s.earn)}</span></div>)}
+        </div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:6}}>Activity</div>
+          {log.length===0?<div style={{fontSize:13,color:C.textLight}}>Nothing yet this week</div>
+            :log.slice(0,12).map((e,i)=><div key={e.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:i?`1px solid ${C.border}`:"none",fontSize:13,color:C.text}}>
+              <span>{(e.activity==="Solved"?"💡":(TG_SUMMIT_EMOJI[e.activity]||"➕"))+" "}<b>{e.activity==="Solved"?"":e.activity+" · "}{e.text}</b> <span style={{color:C.textLight,fontSize:12}}>· {String(e.name).split(" ")[0]}</span></span>
+              <span style={{color:C.textLight,whiteSpace:"nowrap"}}>{tgAgo(e.at)}</span></div>)}
+        </div>
+        {history.length>0&&<div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:6}}>🏆 Past weeks</div>
+          {history.slice(0,6).map((h,i)=>{const ks=Object.keys(h.bank||{}).sort((a,b)=>h.bank[b]-h.bank[a]);return <div key={h.week+i} style={{fontSize:13,color:C.text,lineHeight:1.7}}>Week of {new Date(h.week+"T00:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}: <b>{ks.length?teamName(ks[0]):"-"}</b> won with {tgWFmt(ks.length?h.bank[ks[0]]:0)}{h.solved?" · "+h.solved+" solved":""}</div>;})}
+        </div>}
+        {isAdmin&&!readOnly&&<div style={card}>
+          <button onClick={()=>{setShowAdmin(v=>!v);setAdminMsg("");}} style={{padding:"8px 14px",borderRadius:10,border:`1px solid ${showAdmin?C.navy:C.border}`,background:showAdmin?C.navy:"white",color:showAdmin?"white":C.textMid,fontSize:13,fontWeight:800,cursor:"pointer"}}>⚙️ Admin setup</button>
+          {showAdmin&&<div style={{marginTop:12}}>
+            <div style={{fontSize:12.5,background:"#fffbeb",border:"1px dashed #f59e0b",borderRadius:10,padding:"8px 10px",color:C.textMid,marginBottom:10}}>The game comes with <b style={{color:C.text}}>{TG_WHEEL_PUZ.length} built-in phrases</b>, picked at random with no repeats until they have all been used. <b style={{color:C.text}}>Nobody can see the puzzle on the board, not even admins</b>, so everyone plays fair. You can add your own phrases below. They stay hidden too.</div>
+            <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:6}}>Add a phrase</div>
+            <div style={{display:"flex",gap:6,marginBottom:6}}>
+              <input value={newCat} maxLength={30} placeholder="Category (e.g. Our Mission)" onChange={e=>setNewCat(e.target.value)} style={{width:"36%",padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:13}}/>
+              <input value={newPhrase} maxLength={60} placeholder="THE PHRASE" onChange={e=>setNewPhrase(e.target.value)} style={{flex:1,padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:13,textTransform:"uppercase"}}/>
+            </div>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+              <button onClick={addPhrase} style={{padding:"8px 14px",fontSize:13,borderRadius:10,border:"none",background:C.teal,color:"white",fontWeight:800,cursor:"pointer"}}>Add phrase</button>
+              <button onClick={skipPuzzle} style={{padding:"8px 12px",fontSize:13,borderRadius:10,border:"1px solid #fecaca",background:"white",color:"#b91c1c",fontWeight:800,cursor:"pointer"}}>Skip this puzzle</button>
+            </div>
+            {adminMsg&&<div style={{fontSize:13,fontWeight:700,marginTop:8,color:adminMsg.startsWith("✓")?"#15803d":"#991b1b"}}>{adminMsg}</div>}
+            <div style={{fontSize:12,color:C.textMid,marginTop:8}}>Letters and spaces only. Anything else is removed.</div>
+            {(d.extra||[]).length>0&&<div style={{marginTop:12}}>
+              <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:4}}>Phrases added by admins ({(d.extra||[]).length})</div>
+              {(d.extra||[]).map(x=><div key={x.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:`1px solid ${C.border}`,fontSize:13,color:C.text}}>
+                <span style={{flex:1}}><b>{x.cat}</b> <span style={{color:C.textLight}}>· {x.phrase.replace(/[A-Z]/g,"•")}</span> <span style={{color:C.textLight,fontSize:12}}>· added by {String(x.by||"").split(" ")[0]}</span></span>
+                <button onClick={()=>removePhrase(x.id)} style={{padding:"4px 9px",fontSize:12,borderRadius:8,border:"1px solid #d1d5db",background:"white",color:C.textMid,cursor:"pointer"}}>Remove</button></div>)}
+            </div>}
+          </div>}
+        </div>}
+      </div>
+    </div>
+  </div>;
+}
+
 class TgBoundary extends Component{
   constructor(p){super(p);this.state={err:null};}
   static getDerivedStateFromError(err){return {err};}
@@ -13883,6 +14295,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {opt("race","🏁","Team Race","Each team's car races around the track, powered by scorecard results. First across the finish line wins the week.")}
       {opt("summit","⛰️","Summit Climb","Everyone climbs the mountain by logging income-producing activities. Reach the Peak to join the Peak Club.")}
       {opt("pie","🥧","Team Pie","Everyone has a pie with a wedge for each kind of income-producing activity. Fill the whole pie to join the Pie Club. The team with the most wedges wins the week.")}
+      {opt("wheel","🎡","Team Wheel","Tap what you did and spin the wheel. Pick a letter and earn game money for every copy in the puzzle. Solve the puzzle for a bonus. The team with the most money wins the week.")}
       {opt("monopoly","🎩","Team Monopoly","Everything you log moves your token around the board: Life Apps, investments, recruits, calls, contacts and appointments. Buy properties, build houses and hotels, collect rent, and watch out for Jail.")}
       {opt("off","⏸️","No game this week","Team Games is hidden from the menu until you turn a game back on.")}
       {pickG==="race"&&<div style={{margin:"4px 0 10px"}}><div style={{fontSize:12,fontWeight:700,color:C.textMid,marginBottom:3}}>Finish line (points per team member, 1 per call, 1 per contact, 5 per appt set, 10 per appt done)</div><input type="number" min="10" max="1000" value={pickFinish} onChange={e=>setPickFinish(e.target.value)} style={{padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:13,width:120}}/></div>}
@@ -13921,7 +14334,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {!rsOpen&&monoRs&&<button onClick={undoRestartMono} style={{marginLeft:8,padding:"8px 12px",borderRadius:10,border:`1px solid ${C.border}`,background:"white",color:C.textMid,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Undo restart</button>}
       {rsMsg&&<div style={{fontSize:13,color:rsMsg.startsWith("✓")?"#15803d":"#991b1b",fontWeight:700,marginTop:8}}>{rsMsg}</div>}
     </div>}
-    <TgBoundary key={game}>{game==="pie"?<PieGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
+    <TgBoundary key={game}>{game==="wheel"?<WheelGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="pie"?<PieGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
   </div>;
 }
 
