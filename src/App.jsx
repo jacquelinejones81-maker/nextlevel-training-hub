@@ -12164,7 +12164,7 @@ function tgScBump(data,onUpdateData,uid,key,delta,atIso){
   }catch(e){console.warn("scorecard sync failed",e);return false;}
 }
 
-// ── GAME SOUNDS (made in the browser with Web Audio, no files to load). Off by default, saved per person on this device. ──
+// ── GAME SOUNDS (made in the browser with Web Audio, no files to load). On by default; each person can mute with the 🔊 button, saved on their device. ──
 function tgSoundEngine(ctx,dest){
   const nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),nd=nb.getChannelData(0);
   for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
@@ -12207,18 +12207,31 @@ function tgSoundEngine(ctx,dest){
   return S;
 }
 let tgAC=null,tgSN=null;
-function tgSoundOn(){try{return localStorage.getItem("tgSoundOn")==="1";}catch(e){return false;}}
+function tgSoundOn(){try{return localStorage.getItem("tgSoundOn")!=="0";}catch(e){return true;}} // on unless the person turned it off
+function tgAudio(){
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC) return false;
+  if(!tgAC){tgAC=new AC();const m=tgAC.createGain();m.gain.value=.8;m.connect(tgAC.destination);tgSN=tgSoundEngine(tgAC,m);}
+  if(tgAC.state!=="running"&&tgAC.resume) tgAC.resume();
+  return true;
+}
 function tgPlay(name){
   if(!tgSoundOn()) return;
   try{
-    const AC=window.AudioContext||window.webkitAudioContext;if(!AC) return;
-    if(!tgAC){tgAC=new AC();const m=tgAC.createGain();m.gain.value=.8;m.connect(tgAC.destination);tgSN=tgSoundEngine(tgAC,m);}
-    if(tgAC.state==="suspended") tgAC.resume();
-    const f=tgSN[name];if(f) f(tgAC.currentTime+.02);
+    if(!tgAudio()) return;
+    const f=tgSN[name];
+    if(!f) return;
+    if(tgAC.state==="running") f(tgAC.currentTime+.02);
+    else tgAC.resume().then(()=>f(tgAC.currentTime+.02)).catch(()=>{});
   }catch(e){}
 }
 function TgSoundBtn(){
   const [on,setOn]=useState(tgSoundOn());
+  // Phones only allow sound after a tap, and the games play sounds a moment after a tap (once the save finishes). So the first tap or touch anywhere unlocks audio for the rest of the visit.
+  useEffect(()=>{
+    const unlock=()=>{if(tgSoundOn()){try{tgAudio();}catch(e){}}};
+    document.addEventListener("pointerdown",unlock,true);document.addEventListener("touchend",unlock,true);document.addEventListener("keydown",unlock,true);
+    return ()=>{document.removeEventListener("pointerdown",unlock,true);document.removeEventListener("touchend",unlock,true);document.removeEventListener("keydown",unlock,true);};
+  },[]);
   const flip=()=>{const nv=!on;try{localStorage.setItem("tgSoundOn",nv?"1":"0");}catch(e){}setOn(nv);if(nv) tgPlay("click");};
   return <button onClick={flip} aria-label={on?"Turn game sounds off":"Turn game sounds on"} title={on?"Sounds on. Tap to turn off.":"Sounds off. Tap to turn on."} style={{background:on?"rgba(255,255,255,0.35)":"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontSize:16,cursor:"pointer",padding:0}}>{on?"🔊":"🔇"}</button>;
 }
