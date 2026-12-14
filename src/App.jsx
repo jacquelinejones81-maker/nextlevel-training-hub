@@ -12441,7 +12441,7 @@ function useTgSettings(){
   return st;
 }
 const tgGameOf=(st)=>((st&&st.game)||"bingo");
-const TG_GAMES={bingo:{e:"🎯",n:"Bingo"},race:{e:"🏁",n:"Team Race"},summit:{e:"⛰️",n:"Summit Climb"},monopoly:{e:"🎩",n:"Team Monopoly"}};
+const TG_GAMES={bingo:{e:"🎯",n:"Bingo"},race:{e:"🏁",n:"Team Race"},summit:{e:"⛰️",n:"Summit Climb"},pie:{e:"🥧",n:"Team Pie"},monopoly:{e:"🎩",n:"Team Monopoly"}};
 const TG_RACE_FINISH_DEFAULT=60;
 const tgHowKey=(g,id)=>"nl_tg_how_"+g+"_"+(id||"x");
 const tgHowClosed=(g,id)=>{try{return localStorage.getItem(tgHowKey(g,id))==="1";}catch(e){return false;}};
@@ -12470,6 +12470,13 @@ function TgHowTo({game,uid,open,setOpen}){
     <>If every property is owned, a <b>new round</b> starts. Everything you own stays yours.</>,
     <>Your <b>net worth</b> is game money. The <b>team with the highest net worth when the week ends Sunday night wins</b>, and the game runs the whole week.</>,
     <>This game runs on the <b>honor system</b>. Please be honest with your results in the Scorecard and Production tab.</>,
+  ]:game==="pie"?[
+    <>Every time you <b>do something that earns income</b>, tap it on <b>My pie</b>.</>,
+    <>Your pie has <b>9 wedges</b>, one for each kind: Life App, Investment, Training Appt, Mortgage, Auto, Home, LegalShield, ID Theft and Vivint.</>,
+    <>The <b>first time</b> you log a kind, its wedge fills in. Doing the same kind again earns a <b>⭐</b>, which only breaks ties.</>,
+    <>Fill all 9 wedges to <b>finish your pie</b> and join the <b>Pie Club</b> 👑.</>,
+    <>Your team's score is every teammate's wedges added up. <b>The team with the most wedges wins the week</b>.</>,
+    <>Only log what you <b>really did</b>. Tapped by mistake? Tap <b>Undo</b> in the activity list. The pies <b>reset every Monday</b>.</>,
   ]:game==="summit"?[
     <>Every time you <b>do something that earns income</b>, tap <b>“I did one”</b> and pick what it was.</>,
     <>Each one is <b>1 step</b> up the mountain. Life App, Investment, Training Appt, Mortgage, Auto, Home, LegalShield, ID Theft, Vivint, Appt Set or Appt Done all count.</>,
@@ -12491,7 +12498,7 @@ function TgHowTo({game,uid,open,setOpen}){
   ];
   return <div style={{background:"#f0fdf4",border:"2px solid #86efac",borderRadius:14,padding:"14px 16px",marginBottom:14}}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-      <div style={{fontSize:15,fontWeight:800,color:"#166534"}}>{game==="bingo"?"How to play Bingo":game==="summit"?"How to play Summit Climb":game==="monopoly"?"How to play Team Monopoly":"How the Team Race works"}</div>
+      <div style={{fontSize:15,fontWeight:800,color:"#166534"}}>{game==="bingo"?"How to play Bingo":game==="summit"?"How to play Summit Climb":game==="pie"?"How to play Team Pie":game==="monopoly"?"How to play Team Monopoly":"How the Team Race works"}</div>
       <button onClick={()=>{tgHowSet(game,uid,true);setOpen(false);}} style={{border:"none",background:"none",fontSize:13,fontWeight:800,color:"#166534",cursor:"pointer"}}>Got it ✕</button>
     </div>
     <ol style={{margin:0,paddingLeft:20,fontSize:14,lineHeight:1.7,color:C.text}}>{steps.map((x,i)=><li key={i}>{x}</li>)}</ol>
@@ -13598,6 +13605,198 @@ function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null,r
 }
 // ── END TEAM MONOPOLY ──
 
+// ── TEAM PIE ── weekly. Trivial Pursuit style: each person has a pie with a wedge for every kind of income-producing activity.
+// Logging a new kind fills its wedge; repeating a kind earns a star (tiebreaker). Self-reported. Stored in teamGames/pie.
+const TG_PIE_ACTS=["Life App","Investment","Training Appt","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint"];
+const TG_PIE_COL={"Life App":"#2563eb","Investment":"#16a34a","Training Appt":"#f59e0b","Mortgage":"#9333ea","Auto Insurance":"#e11d48","Home Insurance":"#0d9488","LegalShield":"#ea580c","ID Theft":"#475569","Vivint":"#0891b2"};
+const tgPieStats=(log)=>{
+  const by={};
+  (log||[]).forEach(e=>{if(TG_PIE_ACTS.indexOf(e.activity)<0) return;const k=e.ownerId||e.name;const p=by[k]=by[k]||{key:k,name:e.name,team:e.team,acts:{}};p.acts[e.activity]=(p.acts[e.activity]||0)+1;});
+  Object.values(by).forEach(p=>{p.wedges=TG_PIE_ACTS.filter(a=>p.acts[a]).length;p.stars=TG_PIE_ACTS.reduce((s,a)=>s+Math.max(0,(p.acts[a]||0)-1),0);});
+  return by;
+};
+function TgPieSvg({acts,size=260,mini=false,color}){
+  const R=mini?22:96,r0=mini?0:22,vb=mini?24:110,n=TG_PIE_ACTS.length;
+  const pt=(r,a)=>[(r*Math.cos(a)).toFixed(1),(r*Math.sin(a)).toFixed(1)];
+  const have=TG_PIE_ACTS.filter(a=>acts[a]).length;
+  return <svg viewBox={`${-vb} ${-vb} ${vb*2} ${vb*2}`} width={size} height={size} role="img" aria-label={"Pie: "+have+" of "+n+" wedges"}>
+    {TG_PIE_ACTS.map((a,i)=>{
+      const on=!!acts[a],g=mini?0:0.025,a0=-Math.PI/2+i*2*Math.PI/n+g,a1=-Math.PI/2+(i+1)*2*Math.PI/n-g;
+      const [x0,y0]=pt(R,a0),[x1,y1]=pt(R,a1),[x2,y2]=pt(r0,a1),[x3,y3]=pt(r0,a0);
+      const fill=on?(mini&&color?color:TG_PIE_COL[a]):"#e5e7eb";
+      const d=mini?`M0,0 L${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1}Z`:`M${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1} L${x2},${y2} A${r0},${r0} 0 0 0 ${x3},${y3}Z`;
+      const am=-Math.PI/2+(i+.5)*2*Math.PI/n,[ex,ey]=pt(62,am),[sx,sy]=pt(82,am),st=Math.max(0,(acts[a]||0)-1);
+      return <g key={a}><path d={d} fill={fill} stroke="#fff" strokeWidth={mini?1:2}/>
+        {!mini&&<text x={ex} y={Number(ey)+6} textAnchor="middle" fontSize="19" opacity={on?1:.3}>{TG_SUMMIT_EMOJI[a]||"➕"}</text>}
+        {!mini&&st>0&&<text x={sx} y={Number(sy)+4} textAnchor="middle" fontSize="10">{"⭐".repeat(Math.min(3,st))}</text>}</g>;
+    })}
+    {!mini&&<><circle r={r0-2} fill="#fff"/><text y="7" textAnchor="middle" fontSize="20" fontWeight="900" fill="#1e293b">{have}/{n}</text></>}
+  </svg>;
+}
+function PieGame({session,data,readOnly=false,colors={}}){
+  const me=session&&session.id;
+  const isAdmin=(session&&(session.role==="admin"||session.role==="superadmin"));
+  const myName=tgShortName(session&&session.name);
+  const myTeam=tgMyTeam(session,data);
+  const admins=(data&&data.admins)||[];
+  const week=getWeekStart();
+  const [doc_,setDoc_]=useState(null);
+  const [loadErr,setLoadErr]=useState(false);
+  const [banner,setBanner]=useState(null);
+  const [saveStatus,setSaveStatus]=useState(null);
+  const [openP,setOpenP]=useState({});
+  const canvasRef=useRef(null);
+  const seenRef=useRef(undefined);
+  const bannerTimer=useRef(null);
+  const savedTimer=useRef(null);
+  const ref=doc(db,"teamGames","pie");
+  useEffect(()=>{
+    const unsub=onSnapshot(ref,snap=>{setDoc_(snap.exists()?snap.data():{});setLoadErr(false);},err=>{console.warn("Pie load failed:",err);setLoadErr(true);setDoc_(d=>d||{});});
+    return ()=>{unsub();clearTimeout(bannerTimer.current);clearTimeout(savedTimer.current);};
+  },[]);
+  const d=doc_||{};
+  const log=(d.week===week&&d.log)||[];
+  const stats=tgPieStats(log);
+  const mine=stats[me]||{acts:{},wedges:0,stars:0};
+  const total=TG_PIE_ACTS.length;
+  const tcol=(t)=>tgTeamColor(admins,colors,t);
+  const history=d.history||[];
+  const finishers=Object.values(stats).filter(p=>p.wedges>=total);
+  const canLog=!readOnly&&!!me;
+  const writeRetry=async(fn)=>{
+    setSaveStatus("saving");
+    const ok=()=>{setSaveStatus("saved");clearTimeout(savedTimer.current);savedTimer.current=setTimeout(()=>setSaveStatus(s=>s==="saved"?null:s),2000);};
+    try{await fn();ok();}catch(e1){await new Promise(r=>setTimeout(r,1200));try{await fn();ok();}catch(e2){console.warn("Pie save failed",e2);setSaveStatus("failed");}}
+  };
+  // Read-modify-write; a new Monday archives last week's finished pies and starts everyone fresh
+  const runTx=(fn)=>writeRetry(()=>runTransaction(db,async(tx)=>{
+    const snap=await tx.get(ref);
+    let cur=snap.exists()?snap.data():{};
+    if(cur.week!==week){
+      let hist=(cur.history||[]).slice();
+      if(cur.week&&cur.log&&cur.log.length){
+        const names=Object.values(tgPieStats(cur.log)).filter(p=>p.wedges>=TG_PIE_ACTS.length).map(p=>p.name);
+        if(names.length) hist.unshift({week:cur.week,names});
+      }
+      cur={...cur,week,log:[],lastEvent:null,history:hist.slice(0,12)};
+    }
+    const next=fn(cur);
+    if(!next) return;
+    tx.set(ref,next);
+  }));
+  const doLog=async(act)=>{
+    await runTx(cur=>{
+      const iso=new Date().toISOString();
+      const before=tgPieStats(cur.log||[])[me];
+      const had=before?before.wedges:0;
+      const entry={id:Date.now()+"-"+Math.random().toString(36).slice(2,7),ownerId:me,name:myName,team:myTeam||null,activity:act,at:iso};
+      const next={...cur,log:[entry,...(cur.log||[])].slice(0,800),updatedAt:iso};
+      const after=tgPieStats(next.log)[me];
+      if(had<TG_PIE_ACTS.length&&after&&after.wedges>=TG_PIE_ACTS.length) next.lastEvent={id:entry.id,name:myName,label:"filled the whole pie",peak:true,at:iso};
+      return next;
+    });
+  };
+  const doUndo=async(id)=>{
+    await runTx(cur=>{
+      const e=(cur.log||[]).find(x=>x.id===id);
+      if(!e||!(e.ownerId===me||isAdmin)) return null;
+      return {...cur,log:cur.log.filter(x=>x.id!==id),updatedAt:new Date().toISOString()};
+    });
+  };
+  const ev=d.week===week?d.lastEvent:null;
+  useEffect(()=>{
+    if(doc_===null) return;
+    const show=(x)=>{setBanner(x);tgFireConfetti(canvasRef.current,true);clearTimeout(bannerTimer.current);bannerTimer.current=setTimeout(()=>setBanner(null),9000);};
+    if(seenRef.current===undefined){seenRef.current=ev?ev.id:null;if(ev&&Date.now()-new Date(ev.at).getTime()<90000) show(ev);return;}
+    if(ev&&ev.id!==seenRef.current){seenRef.current=ev.id;show(ev);}
+  },[ev&&ev.id,doc_===null]);
+  const card={background:"white",border:`1px solid ${C.border}`,borderRadius:16,padding:dv(14,18),marginBottom:14};
+  const [wide,setWide]=useState(typeof window!=="undefined"?window.innerWidth>=760:true);
+  useEffect(()=>{const f=()=>setWide(window.innerWidth>=760);window.addEventListener("resize",f);return ()=>window.removeEventListener("resize",f);},[]);
+  if(doc_===null) return <div style={{...card,textAlign:"center",color:C.textMid,fontSize:14}}>Loading the pies...</div>;
+  const teamList=admins.map(a=>({id:a.id,name:tgShortName(a.name).split(" ")[0]+"'s team"}));
+  const inTeam=(e,id)=>id==="__other"?(!e.team||!admins.some(a=>a.id===e.team)):e.team===id;
+  if(log.some(e=>inTeam(e,"__other"))) teamList.push({id:"__other",name:"Other climbers"});
+  const teamRows=teamList.map(t=>{
+    const members=Object.values(stats).filter(p=>inTeam({team:p.team},t.id)).sort((a,b)=>b.wedges-a.wedges||b.stars-a.stars||String(a.name).localeCompare(String(b.name)));
+    return {...t,members,wedges:members.reduce((s,p)=>s+p.wedges,0),stars:members.reduce((s,p)=>s+p.stars,0),feed:log.filter(e=>inTeam(e,t.id)),col:t.id==="__other"?"#6b7280":tcol(t.id)};
+  });
+  const lead=(()=>{const live=teamRows.filter(t=>t.wedges>0).slice().sort((a,b)=>b.wedges-a.wedges||b.stars-a.stars);if(live.length&&(live.length===1||live[0].wedges!==live[1].wedges||live[0].stars!==live[1].stars)) return live[0].id;return null;})();
+  return <div>
+    <canvas ref={canvasRef} style={{position:"fixed",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:50}}/>
+    {readOnly&&<div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:10,padding:"9px 14px",marginBottom:12,fontSize:13,color:C.textMid}}>Preview — logging is turned off here.</div>}
+    {saveStatus==="saving"&&<div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:10,padding:"9px 14px",marginBottom:12,fontSize:12,color:C.textMid}}>⏳ Saving...</div>}
+    {saveStatus==="failed"&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:12,color:"#991b1b",fontWeight:700}}>⚠️ Didn't save. Check your connection and try again.</div>}
+    {loadErr&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:13,color:"#991b1b"}}>Couldn't load the game. Refresh and try again.</div>}
+    {banner&&<div style={{background:"linear-gradient(135deg,#0f172a,#1e3a8a)",color:"white",borderRadius:14,padding:14,textAlign:"center",marginBottom:12,fontWeight:800,fontSize:18,border:"3px solid #fbbf24"}}>
+      🥧 {banner.name} filled the whole pie! 🥧<div style={{fontSize:13,fontWeight:600,marginTop:2}}>Welcome to the Pie Club! 👑</div></div>}
+    <div style={{display:"grid",gridTemplateColumns:wide?"minmax(0,1.2fr) minmax(0,1fr)":"1fr",gap:14,alignItems:"start"}}>
+      <div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text}}>🥧 My pie</div>
+          <div style={{fontSize:13,color:C.textMid,margin:"2px 0 6px"}}><b style={{fontSize:22,color:C.text}}>{mine.wedges}</b> of {total} wedges · {mine.wedges>=total?"Pie complete! 👑":(total-mine.wedges)+" to go"}{mine.stars>0?` · ⭐ ${mine.stars}`:""}</div>
+          <div style={{display:"flex",justifyContent:"center"}}><TgPieSvg acts={mine.acts} size={wide?280:250}/></div>
+          {canLog&&<><div style={{fontSize:12.5,color:C.textMid,textAlign:"center",margin:"2px 0 0"}}>Tap what you did. A new kind fills a wedge. Doing the same kind again adds a ⭐ (tiebreaker).</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:10}}>
+            {TG_PIE_ACTS.map(a=>{const c=mine.acts[a]||0,col=TG_PIE_COL[a];return <button key={a} onClick={()=>doLog(a)} style={{display:"flex",alignItems:"center",gap:6,textAlign:"left",padding:"8px 9px",border:`2px solid ${c?col:"#e5e7eb"}`,borderRadius:10,background:c?col:"white",color:c?"white":C.text,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+              <span>{(TG_SUMMIT_EMOJI[a]||"➕")+" "+a}</span>{c>0&&<span style={{marginLeft:"auto",fontSize:11,fontWeight:800,background:"rgba(255,255,255,.3)",borderRadius:8,padding:"1px 6px"}}>{c>1?"⭐"+(c-1):"✓"}</span>}</button>;})}
+          </div></>}
+        </div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text}}>Team standings</div>
+          <div style={{fontSize:12.5,color:C.textMid,marginBottom:8}}>Most wedges wins. Ties go to the most ⭐. Tap a name to see their pie.</div>
+          {teamRows.map(t=><div key={t.id} style={{border:`2px solid ${t.col}`,borderRadius:14,marginBottom:10,overflow:"hidden"}}>
+            <div style={{background:t.col,color:"white",padding:"8px 12px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <b style={{fontSize:14}}>{t.name} {lead===t.id?"👑":""}</b>
+              <span><b style={{fontSize:20}}>{t.wedges}</b> <span style={{fontSize:12,opacity:.9}}>wedge{t.wedges===1?"":"s"}{t.stars>0?` · ⭐${t.stars}`:""}</span></span>
+            </div>
+            {t.members.length===0?<div style={{padding:"10px 12px",fontSize:13,color:C.textLight}}>No wedges yet. Be the first!</div>
+              :t.members.map(m=>{const mo=!!openP["m:"+m.key],done=m.wedges>=total;return <div key={m.key}>
+                <button onClick={()=>setOpenP(o=>({...o,["m:"+m.key]:!o["m:"+m.key]}))} aria-expanded={mo} style={{width:"100%",display:"flex",alignItems:"center",gap:10,padding:"8px 12px",border:"none",borderTop:`1px solid ${C.border}`,background:m.key===me?"#fffbeb":(mo?C.surface:"white"),cursor:"pointer",textAlign:"left",fontSize:13}}>
+                  <span style={{fontSize:11,color:C.textLight,width:12}}>{mo?"▼":"▶"}</span>
+                  <b style={{flex:1,color:C.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{String(m.name).split(" ")[0]}{m.key===me?" (you)":""} {done?"👑":""}</b>
+                  <TgPieSvg acts={m.acts} size={30} mini color={t.col}/>
+                  <span style={{fontSize:12,fontWeight:800,borderRadius:999,padding:"2px 9px",background:"#f1f5f9",color:C.text}}>{m.wedges}/{total}{m.stars>0?` · ⭐${m.stars}`:""}</span>
+                </button>
+                {mo&&<div style={{padding:"10px 12px 14px",textAlign:"center",borderTop:`1px solid ${C.border}`,background:done?"linear-gradient(135deg,#0f172a,#1e3a8a)":C.surface,color:done?"white":C.text}}>
+                  <div style={{fontSize:14,fontWeight:800}}>{done?"🥧 "+String(m.name).split(" ")[0]+" filled the whole pie! 👑":String(m.name).split(" ")[0]+"'s pie"}</div>
+                  <div style={{fontSize:12,opacity:.75,marginBottom:4}}>{done?"Pie Club this week":(total-m.wedges)+" wedge"+(total-m.wedges===1?"":"s")+" to go"}</div>
+                  <div style={{display:"flex",justifyContent:"center"}}><TgPieSvg acts={m.acts} size={230}/></div>
+                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"4px 10px",textAlign:"left",marginTop:6,fontSize:12.5}}>
+                    {TG_PIE_ACTS.map(a=>{const c=m.acts[a]||0;return <div key={a} style={{display:"flex",alignItems:"center",gap:6,padding:"3px 6px",borderRadius:8,opacity:c?1:.5,background:done?"rgba(255,255,255,.08)":"transparent"}}>
+                      <span style={{width:10,height:10,borderRadius:"50%",background:c?TG_PIE_COL[a]:"#9ca3af",flexShrink:0}}/>
+                      <span>{(TG_SUMMIT_EMOJI[a]||"➕")+" "+a}</span><b style={{marginLeft:"auto",fontSize:11}}>{c>1?"⭐"+(c-1):c?"✓":"not yet"}</b></div>;})}
+                  </div>
+                </div>}
+              </div>;})}
+          </div>)}
+        </div>
+      </div>
+      <div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:4}}>Wedges filled this week</div>
+          <div style={{fontSize:30,fontWeight:900,color:C.text}}>{Object.values(stats).reduce((s,p)=>s+p.wedges,0)}</div>
+          <div style={{fontSize:13,color:C.textMid}}>by the whole team · {log.length} thing{log.length===1?"":"s"} logged</div>
+          <div style={{marginTop:10}}>{finishers.length===0?<span style={{fontSize:13,color:C.textMid}}>No full pies yet. Who's first?</span>:finishers.map(p=><span key={p.key} style={{display:"inline-block",fontSize:12,fontWeight:700,background:"#dcfce7",border:"1px solid #86efac",color:"#166534",borderRadius:999,padding:"3px 10px",marginRight:6}}>👑 {String(p.name).split(" ")[0]}</span>)}</div>
+        </div>
+        {teamRows.map(t=>{const open=!!openP[t.id];return <div key={"f"+t.id} style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:6}}><span style={{display:"inline-block",width:10,height:10,borderRadius:"50%",background:t.col,marginRight:6}}/>{t.name} activity</div>
+          {t.feed.length===0?<div style={{fontSize:13,color:C.textLight}}>No activity yet this week</div>
+            :(open?t.feed.slice(0,40):t.feed.slice(0,6)).map((e,j)=><div key={e.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:j?`1px solid ${C.border}`:"none",fontSize:13,color:C.text}}>
+              <span>{(TG_SUMMIT_EMOJI[e.activity]||"➕")+" "}<b>{e.activity}</b> <span style={{color:C.textLight,fontSize:12}}>· {String(e.name).split(" ")[0]}</span></span>
+              <span style={{color:C.textLight,whiteSpace:"nowrap"}}>{tgAgo(e.at)}{canLog&&(e.ownerId===me||isAdmin)&&<> · <a href="#" onClick={ev2=>{ev2.preventDefault();doUndo(e.id);}} style={{color:"#dc2626",fontWeight:700}}>Undo</a></>}</span>
+            </div>)}
+          {t.feed.length>6&&<button onClick={()=>setOpenP(o=>({...o,[t.id]:!o[t.id]}))} style={{width:"100%",marginTop:6,padding:"7px",border:`1px solid ${C.border}`,borderRadius:8,background:"white",color:C.textMid,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{open?"Show less":"Show more"}</button>}
+        </div>;})}
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:6}}>🏆 Pie Club (past weeks)</div>
+          {history.length===0?<div style={{fontSize:13,color:C.textMid}}>Nobody yet. Be the first!</div>:history.slice(0,6).map((h,i)=><div key={h.week+i} style={{fontSize:13,color:C.text,lineHeight:1.7}}>Week of {new Date(h.week+"T00:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}: <b>{h.names.join(", ")}</b></div>)}
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
 class TgBoundary extends Component{
   constructor(p){super(p);this.state={err:null};}
   static getDerivedStateFromError(err){return {err};}
@@ -13683,6 +13882,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {opt("bingo","🎯","Bingo","One shared card for the whole team. Tap squares as you do them, go for a BINGO, then the blackout.")}
       {opt("race","🏁","Team Race","Each team's car races around the track, powered by scorecard results. First across the finish line wins the week.")}
       {opt("summit","⛰️","Summit Climb","Everyone climbs the mountain by logging income-producing activities. Reach the Peak to join the Peak Club.")}
+      {opt("pie","🥧","Team Pie","Everyone has a pie with a wedge for each kind of income-producing activity. Fill the whole pie to join the Pie Club. The team with the most wedges wins the week.")}
       {opt("monopoly","🎩","Team Monopoly","Everything you log moves your token around the board: Life Apps, investments, recruits, calls, contacts and appointments. Buy properties, build houses and hotels, collect rent, and watch out for Jail.")}
       {opt("off","⏸️","No game this week","Team Games is hidden from the menu until you turn a game back on.")}
       {pickG==="race"&&<div style={{margin:"4px 0 10px"}}><div style={{fontSize:12,fontWeight:700,color:C.textMid,marginBottom:3}}>Finish line (points per team member, 1 per call, 1 per contact, 5 per appt set, 10 per appt done)</div><input type="number" min="10" max="1000" value={pickFinish} onChange={e=>setPickFinish(e.target.value)} style={{padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:13,width:120}}/></div>}
@@ -13721,7 +13921,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {!rsOpen&&monoRs&&<button onClick={undoRestartMono} style={{marginLeft:8,padding:"8px 12px",borderRadius:10,border:`1px solid ${C.border}`,background:"white",color:C.textMid,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Undo restart</button>}
       {rsMsg&&<div style={{fontSize:13,color:rsMsg.startsWith("✓")?"#15803d":"#991b1b",fontWeight:700,marginTop:8}}>{rsMsg}</div>}
     </div>}
-    <TgBoundary key={game}>{game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
+    <TgBoundary key={game}>{game==="pie"?<PieGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
   </div>;
 }
 
