@@ -12142,6 +12142,28 @@ function tgAgo(iso){
   const d=Math.floor(h/24);
   return d===1?"Yesterday":d+"d ago";
 }
+// ── Games that carry Appt Set / Appt Done onto the person's Scorecard (the two hand-logged scorecard numbers) ──
+function tgScKeyFor(act){const a=String(act||"").toLowerCase().trim();return a==="appt set"?"apptSet":a==="appt done"?"apptDone":null;}
+// delta +1 adds to today; -1 takes one off the day the entry was made. Returns true if the Scorecard was updated.
+function tgScBump(data,onUpdateData,uid,key,delta,atIso){
+  try{
+    if(!data||typeof onUpdateData!=="function"||!uid||!key) return false;
+    const when=delta<0&&atIso?new Date(atIso):new Date();
+    const wk=getWeekStart(when),day=localDateStr(when);
+    const sc=data.scorecards||{},mine=sc[uid]||{},wkd=mine[wk]||{contacts:0,apptSet:0,apptDone:0,days:{}},days=wkd.days||{};
+    const entry=days[day]||{committed:{},actual:{}};
+    const prev=Number((entry.actual||{})[key])||0;
+    if(delta<0&&prev<=0) return false;
+    const val=Math.max(0,prev+delta);
+    let gl=((entry.gameLog||{})[key]||[]).slice();
+    if(delta>0) gl.push({id:Date.now(),n:1});
+    else{const l=gl[gl.length-1];if(l){const n=Number(l.n)||0;if(n<=1) gl.pop();else gl[gl.length-1]={...l,n:n-1};}}
+    const newDays={...days,[day]:{...entry,actual:{...(entry.actual||{}),[key]:val},gameLog:{...(entry.gameLog||{}),[key]:gl}}};
+    onUpdateData({...data,scorecards:{...sc,[uid]:{...mine,[wk]:{...wkd,days:newDays}}}});
+    return true;
+  }catch(e){console.warn("scorecard sync failed",e);return false;}
+}
+
 // ── GAME SOUNDS (made in the browser with Web Audio, no files to load). Off by default, saved per person on this device. ──
 function tgSoundEngine(ctx,dest){
   const nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),nd=nb.getChannelData(0);
@@ -12944,7 +12966,7 @@ function tgMyTeam(session,data){
   return (t&&t.adminId)||(r&&r.adminId)||null;
 }
 
-function SummitGame({session,data,readOnly=false,colors={}}){
+function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateData=null}){
   const me=session&&session.id;
   const isAdmin=(session&&(session.role==="admin"||session.role==="superadmin"));
   const myName=tgShortName(session&&session.name);
@@ -13032,10 +13054,11 @@ function SummitGame({session,data,readOnly=false,colors={}}){
   const doLog=async(act)=>{
     setPopOpen(false);
     let snd="step";
+    const scKey=tgScKeyFor(act),mir=!!(scSync&&scKey&&onUpdateData&&!readOnly);
     await runTx(cur=>{
       const iso=new Date().toISOString();
       const before=(cur.log||[]).filter(e=>(e.ownerId||e.name)===me).length;
-      const entry={id:Date.now()+"-"+Math.random().toString(36).slice(2,7),ownerId:me,name:myName,team:myTeam||null,activity:act,at:iso};
+      const entry={id:Date.now()+"-"+Math.random().toString(36).slice(2,7),ownerId:me,name:myName,team:myTeam||null,activity:act,at:iso,...(mir?{sc:1}:{})};
       const pk=Math.max(4,Number(cur.peak)||TG_SUMMIT_PEAK);
       const hit=tgSummitCheckpoints(pk).filter(c=>before<c.at&&before+1>=c.at)[0];
       const next={...cur,log:[entry,...(cur.log||[])].slice(0,600),updatedAt:iso};
@@ -13044,13 +13067,17 @@ function SummitGame({session,data,readOnly=false,colors={}}){
       return next;
     });
     if(snd) tgPlay(snd);
+    if(mir) tgScBump(data,onUpdateData,me,scKey,1);
   };
   const doUndo=async(id)=>{
+    let gone=null;
     await runTx(cur=>{
       const e=(cur.log||[]).find(x=>x.id===id);
       if(!e||!(e.ownerId===me||isAdmin)) return null;
+      gone=e;
       return {...cur,log:cur.log.filter(x=>x.id!==id),updatedAt:new Date().toISOString()};
     });
+    if(gone&&gone.sc&&onUpdateData) tgScBump(data,onUpdateData,gone.ownerId||me,tgScKeyFor(gone.activity),-1,gone.at);
   };
   const saveSetup=async()=>{
     if(!isAdmin) return;
@@ -13781,7 +13808,7 @@ function TgPieSvg({acts,size=260,mini=false,color}){
     {!mini&&<><circle r={r0-2} fill="#fff"/><text y="7" textAnchor="middle" fontSize="20" fontWeight="900" fill="#1e293b">{have}/{n}</text></>}
   </svg>;
 }
-function PieGame({session,data,readOnly=false,colors={}}){
+function PieGame({session,data,readOnly=false,colors={},scSync=true,onUpdateData=null}){
   const me=session&&session.id;
   const isAdmin=(session&&(session.role==="admin"||session.role==="superadmin"));
   const myName=tgShortName(session&&session.name);
@@ -13834,11 +13861,12 @@ function PieGame({session,data,readOnly=false,colors={}}){
   }));
   const doLog=async(act)=>{
     let snd="star";
+    const scKey=tgScKeyFor(act),mir=!!(scSync&&scKey&&onUpdateData&&!readOnly);
     await runTx(cur=>{
       const iso=new Date().toISOString();
       const before=tgPieStats(cur.log||[])[me];
       const had=before?before.wedges:0;
-      const entry={id:Date.now()+"-"+Math.random().toString(36).slice(2,7),ownerId:me,name:myName,team:myTeam||null,activity:act,at:iso};
+      const entry={id:Date.now()+"-"+Math.random().toString(36).slice(2,7),ownerId:me,name:myName,team:myTeam||null,activity:act,at:iso,...(mir?{sc:1}:{})};
       const next={...cur,log:[entry,...(cur.log||[])].slice(0,800),updatedAt:iso};
       const after=tgPieStats(next.log)[me];
       if(had<TG_PIE_ACTS.length&&after&&after.wedges>=TG_PIE_ACTS.length) next.lastEvent={id:entry.id,name:myName,label:"filled the whole pie",peak:true,at:iso};
@@ -13846,13 +13874,17 @@ function PieGame({session,data,readOnly=false,colors={}}){
       return next;
     });
     if(snd) tgPlay(snd);
+    if(mir) tgScBump(data,onUpdateData,me,scKey,1);
   };
   const doUndo=async(id)=>{
+    let gone=null;
     await runTx(cur=>{
       const e=(cur.log||[]).find(x=>x.id===id);
       if(!e||!(e.ownerId===me||isAdmin)) return null;
+      gone=e;
       return {...cur,log:cur.log.filter(x=>x.id!==id),updatedAt:new Date().toISOString()};
     });
+    if(gone&&gone.sc&&onUpdateData) tgScBump(data,onUpdateData,gone.ownerId||me,tgScKeyFor(gone.activity),-1,gone.at);
   };
   const ev=d.week===week?d.lastEvent:null;
   useEffect(()=>{
@@ -14041,7 +14073,7 @@ function tgWApply(cur,o){
   if(need.every(c=>next.called[c])) next=tgWSolve(next,{who:o.who,whoId:o.whoId,team:o.team,iso:o.iso,auto:true});
   return {next,n,earn};
 }
-function WheelGame({session,data,readOnly=false,colors={}}){
+function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateData=null}){
   const me=session&&session.id;
   const isSuper=!!(session&&session.role==="superadmin");
   const isAdmin=!!(session&&(session.role==="admin"||session.role==="superadmin"));
@@ -14138,6 +14170,7 @@ function WheelGame({session,data,readOnly=false,colors={}}){
     if(!res) return;
     const n=TG_WHEEL_SEG.length;
     tgPlay("spin");
+    {const scKey=tgScKeyFor(act);if(scSync&&scKey&&onUpdateData&&!readOnly) tgScBump(data,onUpdateData,me,scKey,1);}
     setSpinAct(act);setAnim(true);
     setRot(r0=>Math.ceil(r0/360)*360+360*6+(360-(res.idx+.5)*360/n));
     const txt=res.text,wantPick=!!res.pick,landSg=TG_WHEEL_SEG[res.idx]||{};
@@ -14377,6 +14410,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
   const isSuper=!readOnly&&(session?.role==="superadmin"||!!(session?.role==="admin"&&(admins.find(a=>a.id===uid)||{}).isSuperAdmin));
   const colors=(st&&st.teamColors)||{};
   const finishPer=Number(st&&st.finishPer)||TG_RACE_FINISH_DEFAULT;
+  const scSync=!(st&&st.scSync===false); // on unless a super admin turns it off
   const [howOpen,setHowOpen]=useState(()=>!tgHowClosed(game,uid));
   useEffect(()=>{setHowOpen(!tgHowClosed(game,uid));},[game,uid]);
   const [pickG,setPickG]=useState(null);
@@ -14446,6 +14480,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {opt("off","⏸️","No game this week","Team Games is hidden from the menu until you turn a game back on.")}
       {pickG==="race"&&<div style={{margin:"4px 0 10px"}}><div style={{fontSize:12,fontWeight:700,color:C.textMid,marginBottom:3}}>Finish line (points per team member, 1 per call, 1 per contact, 5 per appt set, 10 per appt done)</div><input type="number" min="10" max="1000" value={pickFinish} onChange={e=>setPickFinish(e.target.value)} style={{padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:13,width:120}}/></div>}
       <label style={{display:"flex",gap:9,fontSize:13,margin:"10px 0",alignItems:"center",cursor:"pointer",color:C.text}}><input type="checkbox" checked={announce} onChange={e=>setAnnounce(e.target.checked)}/> Show everyone a “New game this week” banner when I switch</label>
+      <label style={{display:"flex",gap:9,fontSize:13,margin:"4px 0 12px",alignItems:"flex-start",cursor:"pointer",color:C.text,lineHeight:1.4}}><input type="checkbox" checked={scSync} style={{marginTop:2}} onChange={e=>{setDoc(sref,{scSync:e.target.checked},{merge:true}).catch(err=>console.warn("scSync save failed",err));}}/> <span>Appt Set and Appt Done taps in the Wheel, Summit Climb and Pie also add to the person's Scorecard (saves right away). Turn this off if you see doubled numbers.</span></label>
       <button onClick={savePick} disabled={saving} style={{padding:"11px 16px",borderRadius:10,border:"none",background:C.teal,color:"white",fontSize:14,fontWeight:800,cursor:"pointer"}}>{saving?"Saving...":"Save game of the week"}</button>
       {msg&&<div style={{fontSize:13,color:msg.startsWith("✓")?"#15803d":"#991b1b",fontWeight:700,marginTop:10}}>{msg}</div>}
       <div style={{fontSize:12,color:C.textMid,marginTop:10,lineHeight:1.5}}>Switching never erases anything. The Bingo card and past cards are kept while another game is on, and pick up where they left off when Bingo comes back.</div>
@@ -14466,6 +14501,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       <div style={{display:"flex",gap:8,alignItems:"center"}}><TgSoundBtn/><button onClick={()=>{const nv=!howOpen;setHowOpen(nv);if(!nv) tgHowSet(game,uid,true);else tgHowSet(game,uid,false);}} aria-label="How to play" title="How to play" style={{background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontWeight:900,fontSize:16,cursor:"pointer"}}>?</button></div>
     </div>
     <TgHowTo game={game} uid={uid} open={howOpen} setOpen={setHowOpen}/>
+    {scSync&&!readOnly&&(game==="wheel"||game==="summit"||game==="pie")&&<div style={{fontSize:12.5,color:C.textMid,background:"#f0fdfa",border:`1px solid ${C.teal}44`,borderRadius:10,padding:"7px 11px",marginBottom:12,lineHeight:1.45}}>📅 <b style={{color:C.text}}>Appt Set</b> and ✅ <b style={{color:C.text}}>Appt Done</b> taps here also add to your <b style={{color:C.text}}>Scorecard</b>. Log them here only so they don't count twice.</div>}
     {game==="monopoly"&&isSuper&&<div style={{marginBottom:12}}>
       <button onClick={()=>{setRsOpen(v=>!v);setRsMsg("");}} style={{padding:"8px 14px",borderRadius:10,border:`1px solid ${rsOpen?"#b91c1c":C.border}`,background:rsOpen?"#b91c1c":"white",color:rsOpen?"white":C.textMid,fontSize:13,fontWeight:800,cursor:"pointer"}}>🔄 Restart the game (admin only)</button>
       {rsOpen&&<div style={{...card,marginTop:10,border:"1px solid #fecaca",background:"#fef2f2"}}>
@@ -14480,7 +14516,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {!rsOpen&&monoRs&&<button onClick={undoRestartMono} style={{marginLeft:8,padding:"8px 12px",borderRadius:10,border:`1px solid ${C.border}`,background:"white",color:C.textMid,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Undo restart</button>}
       {rsMsg&&<div style={{fontSize:13,color:rsMsg.startsWith("✓")?"#15803d":"#991b1b",fontWeight:700,marginTop:8}}>{rsMsg}</div>}
     </div>}
-    <TgBoundary key={game}>{game==="wheel"?<WheelGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="pie"?<PieGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
+    <TgBoundary key={game}>{game==="wheel"?<WheelGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="pie"?<PieGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
   </div>;
 }
 
