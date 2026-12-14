@@ -4795,6 +4795,74 @@ function getScorecardActual(data,userId,dateStr,catKey,dayEntry){
   return (dayEntry?.actual||{})[catKey]||0;
 }
 
+// ── SCORECARD: Recent History slider (swipe back through earlier weeks) ──
+function ScoreHistory({weeks,goals}) {
+  const [n,setN]=useState(4);
+  const [sel,setSel]=useState(0);
+  const sliderRef=useRef(null);
+  const col=p=>p>=80?C.success:p>=50?C.teal:C.gold;
+  const list=weeks.slice(0,n);
+  const w=weeks[sel]||weeks[0];
+  const fmt=d=>d.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  const mini=(v,label,goal,now)=>{
+    const hit=v>=goal;
+    return <div style={{marginTop:5}}>
+      <div style={{display:"flex",justifyContent:"space-between",fontSize:11.5,color:now?"rgba(255,255,255,0.75)":C.textMid}}>
+        <span><b style={{color:now?"white":C.text}}>{v}</b> {label}</span><span style={{fontSize:10.5}}>{hit?"✓ goal":"of "+goal}</span></div>
+      <div style={{height:5,borderRadius:3,background:now?"rgba(255,255,255,0.2)":"#eee",overflow:"hidden",marginTop:2}}>
+        <div style={{height:"100%",width:Math.min(100,v/goal*100)+"%",background:hit?C.success:now?"white":C.gold,borderRadius:3}}/></div>
+    </div>;
+  };
+  const go=(i,scroll)=>{
+    setSel(i);
+    if(scroll&&sliderRef.current){const el=sliderRef.current.querySelector('[data-wk="'+i+'"]');if(el&&el.scrollIntoView)el.scrollIntoView({behavior:"smooth",inline:"start",block:"nearest"});}
+  };
+  const move=dir=>{if(sliderRef.current)sliderRef.current.scrollBy({left:dir*sliderRef.current.clientWidth*0.8,behavior:"smooth"});};
+  const months=[];
+  list.forEach(x=>{let g=months.find(m=>m.k===x.monKey);if(!g){g={k:x.monKey,name:x.monName,w:[]};months.push(g);}g.w.push(x);});
+  const avg=Math.round(list.reduce((a,x)=>a+x.pct,0)/Math.max(1,list.length));
+  const sum=k=>list.reduce((a,x)=>a+x[k],0);
+  const rev=list.slice().reverse();
+  return <Card style={{marginBottom:16,paddingLeft:0,paddingRight:0}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"0 16px",marginBottom:10}}>
+      <div style={{fontSize:13,fontWeight:700,color:C.text}}>Recent History</div>
+      <div style={{display:"flex",gap:6}}>
+        {[["‹",1,"Earlier weeks"],["›",-1,"Later weeks"]].map(([t,d,lb])=><button key={t} aria-label={lb} onClick={()=>move(d)} style={{width:30,height:30,borderRadius:8,border:`1px solid ${C.border}`,background:"white",fontSize:16,cursor:"pointer",color:C.textMid}}>{t}</button>)}
+      </div>
+    </div>
+    <div style={{display:"flex",gap:6,padding:"0 16px",marginBottom:12,flexWrap:"wrap"}}>
+      {[[4,"4 weeks"],[13,"3 months"],[26,"6 months"],[52,"Year"]].map(([k,lb])=><button key={k} onClick={()=>{setN(k);setSel(0);if(sliderRef.current)sliderRef.current.scrollLeft=0;}} style={{border:`1px solid ${n===k?C.navy:C.border}`,background:n===k?C.navy:"white",color:n===k?"white":C.textMid,borderRadius:999,padding:"5px 12px",fontSize:12,fontWeight:600,cursor:"pointer"}}>{lb}</button>)}
+    </div>
+    <div style={{padding:"0 16px",marginBottom:12}}>
+      <div style={{display:"flex",alignItems:"flex-end",gap:3,height:64,borderBottom:`1px solid ${C.border}`}}>
+        {rev.map(x=><div key={x.i} onClick={()=>go(x.i,true)} title={x.range+": "+x.pct+"%"} style={{flex:1,height:Math.max(5,Math.min(100,x.pct/1.5))+"%",minHeight:3,background:col(x.pct),borderRadius:"3px 3px 0 0",cursor:"pointer",opacity:x.i===sel?1:0.55,outline:x.i===sel?`2px solid ${C.navy}`:"none",outlineOffset:1}}/>)}
+      </div>
+      <div style={{display:"flex",justifyContent:"space-between",fontSize:10.5,color:C.textMid,marginTop:3}}><span>{rev[0]?rev[0].range.split(" – ")[0]:""}</span><span>Weekly score · taller = better</span><span>Today</span></div>
+    </div>
+    {n>4&&<div style={{display:"flex",gap:6,padding:"0 16px",marginBottom:10,overflowX:"auto"}}>
+      {months.map(g=>{const a=Math.round(g.w.reduce((t,x)=>t+x.pct,0)/g.w.length);const on=g.w.some(x=>x.i===sel);
+        return <div key={g.k} onClick={()=>go(g.w[0].i,true)} style={{flex:"none",border:`1px solid ${on?C.teal:C.border}`,borderRadius:10,padding:"6px 10px",fontSize:11.5,color:C.textMid,background:on?"#f0fdfa":"#fafafa",cursor:"pointer"}}><b style={{display:"block",fontSize:13,color:C.text}}>{g.name} · {a}% avg</b>{g.w.length} wk{g.w.length>1?"s":""}</div>;})}
+    </div>}
+    <div ref={sliderRef} style={{display:"flex",gap:10,overflowX:"auto",scrollSnapType:"x mandatory",padding:"4px 16px 10px",WebkitOverflowScrolling:"touch"}}>
+      {list.map(x=>{const now=x.i===0;
+        return <div key={x.i} data-wk={x.i} onClick={()=>go(x.i,false)} style={{flex:"none",width:176,scrollSnapAlign:"start",borderRadius:14,padding:12,cursor:"pointer",boxSizing:"border-box",background:now?`linear-gradient(135deg,${C.navy},${C.navyMid})`:"white",color:now?"white":C.text,border:now?"none":`1px solid ${x.i===sel?C.navy:C.border}`,boxShadow:x.i===sel?"0 0 0 2px rgba(30,42,68,0.15)":"none"}}>
+          <div style={{fontSize:12.5,fontWeight:700}}>{x.label}</div>
+          <div style={{fontSize:10.5,color:now?"rgba(255,255,255,0.6)":C.textMid,marginBottom:6}}>{x.range}</div>
+          <div style={{fontSize:26,fontWeight:800,lineHeight:1.1,color:now?"white":col(x.pct)}}>{x.pct}%</div>
+          <div style={{height:6,borderRadius:4,background:now?"rgba(255,255,255,0.2)":"#eee",margin:"6px 0 8px",overflow:"hidden"}}><div style={{height:"100%",width:Math.min(100,x.pct)+"%",background:col(x.pct),borderRadius:4}}/></div>
+          {mini(x.c,"contacts",goals.contacts,now)}
+          {mini(x.ca,"calls",goals.calls,now)}
+          <div style={{display:"flex",justifyContent:"space-between",fontSize:11.5,marginTop:6,color:now?"rgba(255,255,255,0.75)":C.textMid}}><span><b style={{color:now?"white":C.text}}>{x.s}</b> appts set</span></div>
+          <div style={{display:"flex",justifyContent:"space-between",fontSize:11.5,marginTop:2,color:now?"rgba(255,255,255,0.75)":C.textMid}}><span><b style={{color:now?"white":C.text}}>{x.dn}</b> appts done</span></div>
+        </div>;})}
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:6,textAlign:"center",margin:"4px 16px 0",borderTop:`1px solid ${C.border}`,paddingTop:10}}>
+      {[[w.c,"contacts / "+goals.contacts,w.c>=goals.contacts],[w.ca,"calls / "+goals.calls,w.ca>=goals.calls],[w.s,"appts set / "+goals.apptSet,false],[w.dn,"appts done / "+goals.apptDone,false]].map(([v,l,hit],k)=><div key={k} style={{background:"#f8fafc",borderRadius:10,padding:"8px 4px"}}><b style={{display:"block",fontSize:18,color:hit?C.success:C.text}}>{v}</b><span style={{fontSize:10.5,color:C.textMid}}>{l}</span></div>)}
+    </div>
+    <div style={{margin:"10px 16px 0",fontSize:12,color:C.textMid,textAlign:"center",lineHeight:1.5}}><b style={{color:C.text}}>{w.label}</b> ({w.range}) · {w.pct}%<br/>Last {n} weeks: <b style={{color:C.text}}>{avg}%</b> average · {sum("c").toLocaleString()} contacts · {sum("ca").toLocaleString()} calls · {sum("s")} set · {sum("dn")} done</div>
+  </Card>;
+}
+
 function ScorecardPage({data,onUpdate,userId,userRole,track}) {
   useLocalToday();
   const weekKey=getWeekStart();
@@ -4808,7 +4876,7 @@ function ScorecardPage({data,onUpdate,userId,userRole,track}) {
   const isTrainer=userRole==="trainer";
   const canCommit=userRole==="rep"||isTrainer||isAdmin;
 
-  const goals={contacts:100,apptSet:20,apptDone:20};
+  const goals={contacts:100,calls:100,apptSet:20,apptDone:20};
 
   // Weekly totals: sum daily entries when present, otherwise fall back to the old flat
   // weekly fields (for weeks logged before this daily system existed — nothing is lost).
@@ -4839,7 +4907,7 @@ function ScorecardPage({data,onUpdate,userId,userRole,track}) {
     onUpdate({...data,scorecards:{...allScores,[userId]:{...myScores,[weekKey]:{...week,days:newDays}}}});
   };
 
-  const totalPct=Math.round((((weeklyTotal("contacts")+weeklyTotal("calls"))/goals.contacts)+(weeklyTotal("apptSet")/goals.apptSet)+(weeklyTotal("apptDone")/goals.apptDone))/3*100);
+  const totalPct=Math.round(((Math.min(1,weeklyTotal("contacts")/goals.contacts))+(Math.min(1,weeklyTotal("calls")/goals.calls))+(Math.min(1,weeklyTotal("apptSet")/goals.apptSet))+(Math.min(1,weeklyTotal("apptDone")/goals.apptDone)))/4*100);
   const getMessage=()=>{
     if(totalPct>=80) return {msg:"Outstanding week! You are on fire!",color:C.success};
     if(totalPct>=50) return {msg:"You are building momentum! Keep going!",color:C.teal};
@@ -4852,17 +4920,19 @@ function ScorecardPage({data,onUpdate,userId,userRole,track}) {
   const contactRate=wkContacts>0?Math.round((wkApptSet/wkContacts)*100):0;
   const showRate=wkApptSet>0?Math.round((wkApptDone/wkApptSet)*100):0;
 
-  // Get week history (last 4 weeks)
-  const weekHistory=Array.from({length:4},(_,i)=>{
+  // Week history (up to a year back). Same math as before: days added up, or the old flat weekly numbers for older weeks.
+  const weekHistory=Array.from({length:52},(_,i)=>{
     const d=new Date();
     d.setDate(d.getDate()-(i*7));
     const wk=getWeekStart(d);
     const wkData=myScores[wk]||{contacts:0,apptSet:0,apptDone:0,days:{}};
     const wkDayList=Object.values(wkData.days||{});
     const tot=(key)=>wkDayList.length>0?wkDayList.reduce((s,dd)=>s+(Number(dd.actual?.[key])||0),0):(Number(wkData[key])||0);
-    const c=tot("contacts"),s=tot("apptSet"),dn=tot("apptDone"),cc=c+tot("calls");
-    const pct=Math.round(((cc/goals.contacts)+(s/goals.apptSet)+(dn/goals.apptDone))/3*100);
-    return {week:wk,label:i===0?"This Week":i===1?"Last Week":`${i} Weeks Ago`,pct,c,cc,s,dn};
+    const c=tot("contacts"),ca=tot("calls"),s=tot("apptSet"),dn=tot("apptDone");
+    const pct=Math.round((Math.min(1,c/goals.contacts)+Math.min(1,ca/goals.calls)+Math.min(1,s/goals.apptSet)+Math.min(1,dn/goals.apptDone))/4*100);
+    const st=new Date(wk+"T12:00:00"),en=new Date(st);en.setDate(en.getDate()+6);
+    const f=x=>x.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+    return {i,week:wk,label:i===0?"This Week":i===1?"Last Week":`${i} Weeks Ago`,range:f(st)+" – "+f(en),monName:en.toLocaleDateString("en-US",{month:"short"}),monKey:en.getFullYear()*12+en.getMonth(),pct,c,ca,s,dn};
   });
 
 
@@ -4937,7 +5007,7 @@ function ScorecardPage({data,onUpdate,userId,userRole,track}) {
     {/* Weekly score */}
     <Card style={{marginBottom:16,background:`linear-gradient(135deg,${C.navy},${C.navyMid})`,border:"none"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-        <div><div style={{fontSize:14,fontWeight:700,color:"white"}}>Weekly Score</div><div style={{fontSize:13,color:"rgba(255,255,255,0.5)"}}>Calls &amp; Contacts / Appts Set / Appts Completed vs. weekly goals</div></div>
+        <div><div style={{fontSize:14,fontWeight:700,color:"white"}}>Weekly Score</div><div style={{fontSize:13,color:"rgba(255,255,255,0.5)"}}>Calls, Contacts, Appts Set and Appts Completed vs. weekly goals</div></div>
         <div style={{textAlign:"center"}}><div style={{fontSize:32,fontWeight:800,color:totalPct>=80?C.success:totalPct>=50?C.teal:C.gold}}>{totalPct}%</div></div>
       </div>
       <Bar pct={totalPct} color={totalPct>=80?C.success:totalPct>=50?C.teal:C.gold} h={8}/>
@@ -4959,21 +5029,7 @@ function ScorecardPage({data,onUpdate,userId,userRole,track}) {
     </div>}
 
     {/* History */}
-    <Card style={{marginBottom:16}}>
-      <div style={{fontSize:13,fontWeight:700,color:C.text,marginBottom:10}}>Recent History</div>
-      {weekHistory.map((wh,i)=><div key={i} style={{marginBottom:12}}>
-        <div style={{display:"flex",alignItems:"center",gap:10}}>
-          <div style={{width:80,fontSize:13,color:i===0?C.text:C.textMid,fontWeight:i===0?700:400}}>{wh.label}</div>
-          <div style={{flex:1}}><Bar pct={wh.pct} color={wh.pct>=80?C.success:wh.pct>=50?C.teal:C.gold} h={5}/></div>
-          <div style={{fontSize:13,fontWeight:600,color:wh.pct>=80?C.success:wh.pct>=50?C.teal:C.gold,width:36,textAlign:"right"}}>{wh.pct}%</div>
-        </div>
-        <div style={{display:"flex",gap:14,flexWrap:"wrap",marginLeft:90,marginTop:3,fontSize:12,color:C.textMid}}>
-          <span><b style={{color:C.text}}>{wh.cc}</b> calls &amp; contacts</span>
-          <span><b style={{color:C.text}}>{wh.s}</b> appts set</span>
-          <span><b style={{color:C.text}}>{wh.dn}</b> appts done</span>
-        </div>
-      </div>)}
-    </Card>
+    <ScoreHistory weeks={weekHistory} goals={goals}/>
 
   </div>;
 }
