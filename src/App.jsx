@@ -12473,7 +12473,7 @@ function TgHowTo({game,uid,open,setOpen}){
   ]:game==="summit"?[
     <>Every time you <b>do something that earns income</b>, tap <b>“I did one”</b> and pick what it was.</>,
     <>Each one is <b>1 step</b> up the mountain. Life App, Investment, Training Appt, Mortgage, Auto, Home, LegalShield, ID Theft, Vivint, Appt Set or Appt Done all count.</>,
-    <>Everyone <b>starts at Base Camp</b>. Hit the <b>checkpoints</b> (Ridge, Halfway Camp, High Camp, Peak) to earn a shout-out for the team.</>,
+    <>You <b>appear at Base Camp when you log your first step</b>. Each admin leads a team, and your team's steps and activity show under it. Hit the <b>checkpoints</b> (Ridge, Halfway Camp, High Camp, Peak) to earn a shout-out for the team.</>,
     <>Only log what you <b>really did</b>. The team can see everything in the feed.</>,
     <>Tapped by mistake? Tap <b>Undo</b> on your own entry in the feed.</>,
     <>The mountain <b>resets every Monday</b>. Reach the Peak to join the <b>Peak Club</b> 👑.</>,
@@ -12840,7 +12840,6 @@ function SummitGame({session,data,readOnly=false,colors={}}){
   const log=(d.week===week&&d.log)||[];
   const counts=tgSummitCounts(log);
   const climbers=Object.values(counts);
-  if(me&&!counts[me]&&!readOnly) climbers.push({ownerId:me,name:myName,team:myTeam,n:0});
   climbers.sort((a,b)=>b.n-a.n||String(a.name).localeCompare(String(b.name)));
   const myN=(counts[me]&&counts[me].n)||0;
   const tcol=(t)=>tgTeamColor(admins,colors,t);
@@ -12985,23 +12984,39 @@ function SummitGame({session,data,readOnly=false,colors={}}){
           </div>
         </div>
         <div style={card}>
-          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:8}}>Team activity</div>
-          {groups.length===0?<div style={{fontSize:13,color:C.textMid}}>No steps yet this week. Be the first to climb!</div>
-            :groups.map((g,i)=>{const open=!!openP[g.key];return <div key={g.key} style={{borderTop:i?`1px solid ${C.border}`:"none"}}>
-              <button onClick={()=>setOpenP(o=>({...o,[g.key]:!o[g.key]}))} aria-expanded={open} style={{width:"100%",display:"flex",alignItems:"center",gap:10,padding:"9px 0",border:"none",background:"none",cursor:"pointer",textAlign:"left"}}>
-                <span style={{fontSize:11,color:C.textMid,width:12}}>{open?"▼":"▶"}</span>
-                <span style={{width:24,height:24,borderRadius:"50%",background:tcol(g.team),color:"white",fontWeight:800,fontSize:10,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{tgInitials(g.name)}</span>
-                <span style={{flex:1,fontSize:13,fontWeight:800,color:C.text}}>{g.name} <span style={{fontWeight:600,color:C.textMid}}>· {g.items.length} step{g.items.length===1?"":"s"}</span></span>
-                <span style={{fontSize:12,color:C.textLight,whiteSpace:"nowrap"}}>{tgAgo(g.items[0].at)}</span>
-              </button>
-              {open&&<div style={{margin:"0 0 8px 34px",background:C.surface,borderRadius:10,padding:"4px 12px"}}>
-                {g.items.slice(0,30).map((e,j)=><div key={e.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:j?`1px solid ${C.border}`:"none",fontSize:13,color:C.text}}>
-                  <span>{(TG_SUMMIT_EMOJI[e.activity]||"➕")+" "}<b>{e.activity}</b></span>
-                  <span style={{color:C.textLight,whiteSpace:"nowrap"}}>{tgAgo(e.at)}{canLog&&(e.ownerId===me||isAdmin)&&<> · <a href="#" onClick={ev2=>{ev2.preventDefault();doUndo(e.id);}} style={{color:"#dc2626",fontWeight:700}}>Undo</a></>}</span>
-                </div>)}
-                {g.items.length>30&&<div style={{fontSize:12,color:C.textMid,padding:"4px 0"}}>Showing the latest 30.</div>}
-              </div>}
-            </div>;})}
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:10}}>Climber teams</div>
+          {(()=>{
+            const tl=admins.map(a=>({id:a.id,name:tgShortName(a.name).split(" ")[0]+"'s team"}));
+            if(log.some(e=>!e.team||!admins.some(a=>a.id===e.team))) tl.push({id:"__other",name:"Other climbers"});
+            return tl.map(t=>{
+              const mine=log.filter(e=>t.id==="__other"?(!e.team||!admins.some(a=>a.id===e.team)):e.team===t.id);
+              const col=t.id==="__other"?"#6b7280":tcol(t.id);
+              const by={};mine.forEach(e=>{const k=e.ownerId||e.name;(by[k]=by[k]||{key:k,name:e.name,n:0}).n++;});
+              const mem=Object.values(by).sort((x,y)=>y.n-x.n);
+              const feed=mine.slice().sort((x,y)=>String(y.at).localeCompare(String(x.at)));
+              const open=!!openP["team:"+t.id];
+              return <div key={t.id} style={{border:`2px solid ${col}`,borderRadius:14,marginBottom:12,overflow:"hidden"}}>
+                <div style={{background:col,color:"white",padding:"9px 12px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                  <div><div style={{fontSize:14,fontWeight:800}}>{t.name}</div><div style={{fontSize:12,opacity:.9}}>{mem.length} climber{mem.length===1?"":"s"}</div></div>
+                  <div style={{textAlign:"right"}}><div style={{fontSize:20,fontWeight:900,lineHeight:1.1}}>{mine.length}</div><div style={{fontSize:12,opacity:.9}}>team step{mine.length===1?"":"s"}</div></div>
+                </div>
+                {mem.length===0?<div style={{padding:"10px 12px",fontSize:13,color:C.textLight}}>No climbers yet. Be the first!</div>
+                  :mem.map(m=><div key={m.key} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 12px",borderTop:`1px solid ${C.border}`,fontSize:13,background:m.key===me?"#fffbeb":"transparent"}}>
+                    <div style={{width:24,height:24,borderRadius:"50%",background:col,color:"white",fontWeight:800,fontSize:10,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{tgInitials(m.name)}</div>
+                    <b style={{width:64,color:C.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{String(m.name).split(" ")[0]}</b>
+                    <div style={{flex:1,height:8,background:"#e5e7eb",borderRadius:5,overflow:"hidden"}}><div style={{height:"100%",width:Math.min(100,m.n/peak*100)+"%",background:col,transition:"width .4s"}}/></div>
+                    <b style={{color:C.text}}>{m.n}</b>
+                  </div>)}
+                <div style={{padding:"8px 12px",background:C.surface,borderTop:`1px solid ${C.border}`,fontSize:11.5,fontWeight:800,color:C.textMid,textTransform:"uppercase",letterSpacing:".5px"}}>{t.name.replace(/'s team$/,"")}{t.id==="__other"?"":"'s team"} activity</div>
+                {feed.length===0?<div style={{padding:"10px 12px",fontSize:13,color:C.textLight}}>No steps yet this week</div>
+                  :(open?feed.slice(0,40):feed.slice(0,6)).map(e=><div key={e.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 12px",borderTop:`1px solid ${C.border}`,fontSize:13,color:C.text}}>
+                    <span>{(TG_SUMMIT_EMOJI[e.activity]||"➕")+" "}<b>{e.activity}</b> <span style={{color:C.textLight,fontSize:12}}>· {String(e.name).split(" ")[0]}</span></span>
+                    <span style={{color:C.textLight,whiteSpace:"nowrap"}}>{tgAgo(e.at)}{canLog&&(e.ownerId===me||isAdmin)&&<> · <a href="#" onClick={ev2=>{ev2.preventDefault();doUndo(e.id);}} style={{color:"#dc2626",fontWeight:700}}>Undo</a></>}</span>
+                  </div>)}
+                {feed.length>6&&<button onClick={()=>setOpenP(o=>({...o,["team:"+t.id]:!o["team:"+t.id]}))} style={{width:"100%",padding:"8px",border:"none",borderTop:`1px solid ${C.border}`,background:"white",color:C.textMid,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{open?"Show less":"Show more ("+Math.min(feed.length,40)+" latest)"}</button>}
+              </div>;
+            });
+          })()}
         </div>
       </div>
       <div>
@@ -13010,15 +13025,6 @@ function SummitGame({session,data,readOnly=false,colors={}}){
           <div style={{fontSize:30,fontWeight:900,color:C.text}}>{log.length}</div>
           <div style={{fontSize:13,color:C.textMid}}>steps climbed by the whole team</div>
           <div style={{marginTop:10}}>{peakers.length===0?<span style={{fontSize:13,color:C.textMid}}>No one at the Peak yet. Who's first?</span>:peakers.map(c=><span key={c.name} style={{display:"inline-block",fontSize:12,fontWeight:700,background:"#dcfce7",border:"1px solid #86efac",color:"#166534",borderRadius:999,padding:"3px 10px",margin:"2px 4px 2px 0"}}>👑 {c.name} reached the Peak</span>)}</div>
-        </div>
-        <div style={card}>
-          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:6}}>Climbers</div>
-          {climbers.length===0?<div style={{fontSize:13,color:C.textMid}}>No climbers yet.</div>:climbers.slice(0,10).map((c,i)=><div key={(c.ownerId||c.name)+i} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 0",borderTop:i?`1px solid ${C.border}`:"none",fontSize:13}}>
-            <div style={{width:26,height:26,borderRadius:"50%",background:tcol(c.team),color:"white",fontWeight:800,fontSize:11,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{tgInitials(c.name)}</div>
-            <b style={{width:70,color:C.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{String(c.name).split(" ")[0]}</b>
-            <div style={{flex:1,height:8,background:"#e5e7eb",borderRadius:5,overflow:"hidden"}}><div style={{height:"100%",width:Math.min(100,c.n/peak*100)+"%",background:tcol(c.team),transition:"width .4s"}}/></div>
-            <b style={{color:C.text}}>{c.n}</b>
-          </div>)}
         </div>
         <div style={card}>
           <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:6}}>🏆 Peak Club (past weeks)</div>
