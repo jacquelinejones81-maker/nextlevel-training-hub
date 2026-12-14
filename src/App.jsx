@@ -12142,6 +12142,65 @@ function tgAgo(iso){
   const d=Math.floor(h/24);
   return d===1?"Yesterday":d+"d ago";
 }
+// ── GAME SOUNDS (made in the browser with Web Audio, no files to load). Off by default, saved per person on this device. ──
+function tgSoundEngine(ctx,dest){
+  const nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),nd=nb.getChannelData(0);
+  for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  const R=(a,b)=>a+Math.random()*(b-a);
+  const env=(g,t,a,d,v)=>{g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(0.0002,v),t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+a+d);};
+  const tone=(f,t,d,o={})=>{const{type="sine",v=.3,a=.005,to=null,lp=null,vib=0}=o;
+    const os=ctx.createOscillator(),g=ctx.createGain();os.type=type;os.frequency.setValueAtTime(f,t);if(to)os.frequency.exponentialRampToValueAtTime(to,t+d);
+    env(g,t,a,d,v);let n=os;if(lp){const fl=ctx.createBiquadFilter();fl.type="lowpass";fl.frequency.value=lp;os.connect(fl);n=fl;}
+    n.connect(g);g.connect(dest);
+    if(vib){const l=ctx.createOscillator(),lg=ctx.createGain();l.frequency.value=6;lg.gain.value=vib;l.connect(lg);lg.connect(os.frequency);l.start(t);l.stop(t+a+d+.05);}
+    os.start(t);os.stop(t+a+d+.05);};
+  const noise=(t,d,o={})=>{const{v=.3,type="bandpass",f=2000,q=1,a=.003,to=null}=o;
+    const s=ctx.createBufferSource();s.buffer=nb;const fl=ctx.createBiquadFilter();fl.type=type;fl.frequency.setValueAtTime(f,t);if(to)fl.frequency.exponentialRampToValueAtTime(to,t+d);fl.Q.value=q;
+    const g=ctx.createGain();env(g,t,a,d,v);s.connect(fl);fl.connect(g);g.connect(dest);s.start(t,Math.random()*.5);s.stop(t+a+d+.05);};
+  const bell=(f,t,v=.25,d=1)=>{tone(f,t,d,{v,a:.002});tone(f*2.76,t,d*.5,{v:v*.35,a:.002});tone(f*5.4,t,d*.25,{v:v*.15,a:.002});};
+  const horn=(f,t,d,v=.16)=>{tone(f,t,d,{type:"sawtooth",v,a:.03,lp:2200});tone(f*1.005,t,d,{type:"square",v:v*.5,a:.03,lp:1800});};
+  const S={};
+  S.spin=t=>{let k=0,iv=.04,x=0;while(x<4.4){noise(t+x,.02,{v:.22,f:2600,q:2});tone(1500-k*6,t+x,.03,{type:"square",v:.07,lp:3000});x+=iv;iv*=1.065;k++;}};
+  S.ding=t=>{bell(1318,t,.28,.9);};
+  S.jackpot=t=>{[523,659,784,1047,1319,1568].forEach((f,i)=>bell(f,t+i*.08,.2,.8));noise(t+.4,.9,{v:.08,type:"highpass",f:6000,a:.1});bell(2093,t+.55,.2,1.4);};
+  S.vowel=t=>{tone(380,t,.22,{type:"sine",v:.3,to:820});tone(1200,t+.2,.12,{v:.15});bell(988,t+.22,.2,.5);};
+  S.mystery=t=>{tone(300,t,.7,{type:"triangle",v:.22,to:1000,vib:60});noise(t,.7,{v:.07,f:600,to:3000,q:3,a:.1});bell(1568,t+.72,.22,1);};
+  S.wrong=t=>{tone(240,t,.3,{type:"triangle",v:.4,to:110});tone(120,t,.3,{type:"square",v:.12,lp:500});};
+  S.fanfare=t=>{[[523,0,.13],[659,.14,.13],[784,.28,.13],[1047,.42,.7]].forEach(([f,s,d])=>horn(f,t+s,d+.1,.2));[523,659,784].forEach(f=>horn(f,t+.5,.9,.1));noise(t+.45,.5,{v:.05,type:"highpass",f:7000,a:.05});};
+  S.sad=t=>{[[233,0,.42],[220,.45,.42],[208,.9,.42]].forEach(([f,s,d])=>tone(f,t+s,d,{type:"sawtooth",v:.22,a:.03,lp:700}));tone(196,t+1.35,1.1,{type:"sawtooth",v:.22,a:.03,lp:700,to:170,vib:5});};
+  S.step=t=>{noise(t,.07,{v:.35,type:"lowpass",f:1000,to:400});noise(t+.2,.07,{v:.3,type:"lowpass",f:900,to:380});};
+  S.stepup=t=>{noise(t,.06,{v:.25,type:"lowpass",f:1000});tone(523,t+.1,.25,{type:"triangle",v:.25});tone(784,t+.22,.4,{type:"triangle",v:.25});bell(1568,t+.24,.08,.5);};
+  S.peak=t=>{noise(t,1.2,{v:.12,f:300,to:2500,q:2,a:.3});[392,523,659,784].forEach((f,i)=>horn(f,t+.7+i*.15,.25+(i===3?.8:0),.17));bell(1568,t+1.4,.2,1.6);};
+  S.camp=t=>{horn(196,t,.55,.2);horn(261,t+.6,.9,.2);};
+  S.wedge=t=>{[784,988,1175,1568].forEach((f,i)=>bell(f,t+i*.07,.17,.5));tone(300,t,.08,{v:.2,to:600});};
+  S.star=t=>{bell(2093,t,.18,.9);bell(2793,t+.1,.14,.9);};
+  S.pie=t=>{[523,659,784,1047].forEach((f,i)=>horn(f,t+i*.14,.2,.17));[784,988,1175,1568,1976,2349].forEach((f,i)=>bell(f,t+.6+i*.07,.15,.8));};
+  S.dice=t=>{let x=0;while(x<.7){noise(t+x,.03,{v:.35,type:"lowpass",f:1400,q:1});tone(R(110,170),t+x,.04,{v:.15});x+=R(.04,.075);}noise(t+.74,.04,{v:.4,type:"lowpass",f:2000});noise(t+.83,.04,{v:.35,type:"lowpass",f:2200});};
+  S.buy=t=>{tone(140,t,.08,{type:"triangle",v:.4,to:70});noise(t,.05,{v:.3,f:3000});bell(2093,t+.1,.22,.9);bell(2637,t+.18,.22,1.2);};
+  S.build=t=>{[0,.22,.44].forEach(s=>{tone(200,t+s,.09,{type:"square",v:.22,to:80,lp:900});noise(t+s,.04,{v:.35,type:"lowpass",f:1500});});bell(1760,t+.7,.15,.8);};
+  S.rent=t=>{for(let i=0;i<6;i++){const f=R(3000,4600);tone(f,t+i*.08+R(0,.03),.16,{v:.14,a:.002});tone(f*1.5,t+i*.08,.1,{v:.05,a:.002});}};
+  S.round=t=>{S.fanfare(t);};
+  S.cheer=t=>{noise(t,1.1,{v:.14,f:1600,q:.6,a:.15});[523,659,784,1047,1319].forEach((f,i)=>bell(f,t+i*.09,.16,.7));};
+  S.click=t=>{tone(900,t,.05,{type:"triangle",v:.25,to:1400});};
+  return S;
+}
+let tgAC=null,tgSN=null;
+function tgSoundOn(){try{return localStorage.getItem("tgSoundOn")==="1";}catch(e){return false;}}
+function tgPlay(name){
+  if(!tgSoundOn()) return;
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC) return;
+    if(!tgAC){tgAC=new AC();const m=tgAC.createGain();m.gain.value=.8;m.connect(tgAC.destination);tgSN=tgSoundEngine(tgAC,m);}
+    if(tgAC.state==="suspended") tgAC.resume();
+    const f=tgSN[name];if(f) f(tgAC.currentTime+.02);
+  }catch(e){}
+}
+function TgSoundBtn(){
+  const [on,setOn]=useState(tgSoundOn());
+  const flip=()=>{const nv=!on;try{localStorage.setItem("tgSoundOn",nv?"1":"0");}catch(e){}setOn(nv);if(nv) tgPlay("click");};
+  return <button onClick={flip} aria-label={on?"Turn game sounds off":"Turn game sounds on"} title={on?"Sounds on. Tap to turn off.":"Sounds off. Tap to turn on."} style={{background:on?"rgba(255,255,255,0.35)":"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontSize:16,cursor:"pointer",padding:0}}>{on?"🔊":"🔇"}</button>;
+}
+
 function tgFireConfetti(canvas,big){
   if(!canvas) return;
   try{if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;}catch(e){}
@@ -12972,6 +13031,7 @@ function SummitGame({session,data,readOnly=false,colors={}}){
 
   const doLog=async(act)=>{
     setPopOpen(false);
+    let snd="step";
     await runTx(cur=>{
       const iso=new Date().toISOString();
       const before=(cur.log||[]).filter(e=>(e.ownerId||e.name)===me).length;
@@ -12980,8 +13040,10 @@ function SummitGame({session,data,readOnly=false,colors={}}){
       const hit=tgSummitCheckpoints(pk).filter(c=>before<c.at&&before+1>=c.at)[0];
       const next={...cur,log:[entry,...(cur.log||[])].slice(0,600),updatedAt:iso};
       if(hit) next.lastEvent={id:entry.id,name:myName,label:hit.l,peak:hit.at>=pk,at:iso};
+      snd=before===0?"camp":hit?(hit.at>=pk?"":"stepup"):"step";
       return next;
     });
+    if(snd) tgPlay(snd);
   };
   const doUndo=async(id)=>{
     await runTx(cur=>{
@@ -13004,7 +13066,7 @@ function SummitGame({session,data,readOnly=false,colors={}}){
   const ev=d.week===week?d.lastEvent:null;
   useEffect(()=>{
     if(doc_===null) return;
-    const show=(x)=>{setBanner(x);tgFireConfetti(canvasRef.current,!!x.peak);clearTimeout(bannerTimer.current);bannerTimer.current=setTimeout(()=>setBanner(null),9000);};
+    const show=(x)=>{setBanner(x);tgFireConfetti(canvasRef.current,!!x.peak);if(x.peak) tgPlay("peak");else if(x.name!==myName) tgPlay("cheer");clearTimeout(bannerTimer.current);bannerTimer.current=setTimeout(()=>setBanner(null),9000);};
     if(seenRef.current===undefined){seenRef.current=ev?ev.id:null;if(ev&&Date.now()-new Date(ev.at).getTime()<90000) show(ev);return;}
     if(ev&&ev.id!==seenRef.current){seenRef.current=ev.id;show(ev);}
   },[ev&&ev.id,doc_===null]);
@@ -13458,12 +13520,22 @@ function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null,r
     const faces=tgMonoDiceFor(e.m);
     setPos(e.u,e.from);
     const who=nameOf(e.u),sub=(TG_MONO_ICON[e.k]||"")+" "+((e.k==="calls"||e.k==="cont")?(e.n||10)+" "+(e.k==="calls"?"calls":"contacts"):(TG_MONO_LABEL[e.k]||""));
+    tgPlay("dice");
     for(let i=0;i<7;i++){setMv({e,who,sub,dice:faces.map(()=>1+Math.floor(Math.random()*6)),roll:true,landed:false});if(!await wait(110)) return;}
     setMv({e,who,sub,dice:faces,roll:false,txt:"+"+e.m+" move"+(e.m>1?"s":""),landed:false});if(!await wait(750)) return;
     for(const idx of e.path){setPos(e.u,idx);if(!await wait(190)) return;}
     setMv(m=>m?{...m,landed:true}:m);
     setFlash(e.claimed!=null?e.claimed:e.to);
     const tg=e.tags;
+    const nts=(e.notes||[]).join(" ");
+    if(tg.indexOf("jail")>=0) tgPlay("wrong");
+    else if(tg.indexOf("tmono")>=0||tg.indexOf("mono")>=0) tgPlay("peak");
+    else if(tg.indexOf("round")>=0||tg.indexOf("full")>=0) tgPlay("round");
+    else if(e.claimed!=null) tgPlay("buy");
+    else if(/built a (house|hotel)|second house/.test(nts)) tgPlay("build");
+    else if(tg.indexOf("rent")>=0) tgPlay("rent");
+    else if(tg.indexOf("start")>=0) tgPlay("ding");
+    else if(tg.indexOf("chance")>=0) tgPlay("vowel");
     if(tg.indexOf("jail")>=0){setBanner({cop:true,t:"BUSTED!",s:who+" went to Jail and paid a fine to get out"});tgFireConfetti(canvasRef.current,false);}
     else if(tg.indexOf("tmono")>=0){setBanner({t:"⭐ TEAM MONOPOLY!",s:(e.notes.find(n=>/TEAM MONOPOLY/.test(n))||"").replace("⭐ TEAM MONOPOLY on ","Teammates own both ")});tgFireConfetti(canvasRef.current,true);}
     else if(tg.indexOf("mono")>=0){setBanner({t:"⭐ MONOPOLY!",s:who+" owns both "+(e.notes.join(" ").match(/MONOPOLY on (\w+)/)||["","",""])[1]+" properties"});tgFireConfetti(canvasRef.current,true);}
@@ -13761,6 +13833,7 @@ function PieGame({session,data,readOnly=false,colors={}}){
     tx.set(ref,next);
   }));
   const doLog=async(act)=>{
+    let snd="star";
     await runTx(cur=>{
       const iso=new Date().toISOString();
       const before=tgPieStats(cur.log||[])[me];
@@ -13769,8 +13842,10 @@ function PieGame({session,data,readOnly=false,colors={}}){
       const next={...cur,log:[entry,...(cur.log||[])].slice(0,800),updatedAt:iso};
       const after=tgPieStats(next.log)[me];
       if(had<TG_PIE_ACTS.length&&after&&after.wedges>=TG_PIE_ACTS.length) next.lastEvent={id:entry.id,name:myName,label:"filled the whole pie",peak:true,at:iso};
+      snd=(after&&after.wedges>had)?(after.wedges>=TG_PIE_ACTS.length?"":"wedge"):"star";
       return next;
     });
+    if(snd) tgPlay(snd);
   };
   const doUndo=async(id)=>{
     await runTx(cur=>{
@@ -13782,7 +13857,7 @@ function PieGame({session,data,readOnly=false,colors={}}){
   const ev=d.week===week?d.lastEvent:null;
   useEffect(()=>{
     if(doc_===null) return;
-    const show=(x)=>{setBanner(x);tgFireConfetti(canvasRef.current,true);clearTimeout(bannerTimer.current);bannerTimer.current=setTimeout(()=>setBanner(null),9000);};
+    const show=(x)=>{setBanner(x);tgFireConfetti(canvasRef.current,true);tgPlay("pie");clearTimeout(bannerTimer.current);bannerTimer.current=setTimeout(()=>setBanner(null),9000);};
     if(seenRef.current===undefined){seenRef.current=ev?ev.id:null;if(ev&&Date.now()-new Date(ev.at).getTime()<90000) show(ev);return;}
     if(ev&&ev.id!==seenRef.current){seenRef.current=ev.id;show(ev);}
   },[ev&&ev.id,doc_===null]);
@@ -14062,10 +14137,11 @@ function WheelGame({session,data,readOnly=false,colors={}}){
     busyRef.current=false;
     if(!res) return;
     const n=TG_WHEEL_SEG.length;
+    tgPlay("spin");
     setSpinAct(act);setAnim(true);
     setRot(r0=>Math.ceil(r0/360)*360+360*6+(360-(res.idx+.5)*360/n));
-    const txt=res.text,wantPick=!!res.pick;
-    setTimeout(()=>{setAnim(false);if(txt) setMsg({t:"🎡 "+txt,k:"ok"});if(wantPick&&boardRef.current&&boardRef.current.scrollIntoView) boardRef.current.scrollIntoView({behavior:"smooth",block:"start"});},4400);
+    const txt=res.text,wantPick=!!res.pick,landSg=TG_WHEEL_SEG[res.idx]||{};
+    setTimeout(()=>{tgPlay(landSg.k==="m"?"mystery":landSg.k==="v"?"vowel":landSg.f?"jackpot":"ding");setAnim(false);if(txt) setMsg({t:"🎡 "+txt,k:"ok"});if(wantPick&&boardRef.current&&boardRef.current.scrollIntoView) boardRef.current.scrollIntoView({behavior:"smooth",block:"start"});},4400);
   };
   const doPick=async(l)=>{
     if(!picking||busyRef.current) return;
@@ -14086,6 +14162,7 @@ function WheelGame({session,data,readOnly=false,colors={}}){
     });
     busyRef.current=false;
     if(!res){setMsg({t:"That letter was just taken, or the spin was already used. Pick another.",k:"no"});return;}
+    if(!res.n) tgPlay("wrong");
     setMsg(res.n?{t:res.n+" "+res.l+(res.n>1?"s":"")+" revealed! 🎉 "+(res.flat?"JACKPOT! +"+tgWFmt(res.earn)+" for your team":res.n+" × "+tgWFmt(res.per)+" = +"+tgWFmt(res.earn)+" for your team"),k:"ok"}:{t:"No "+res.l+" in the puzzle. $0, but your activity is still logged.",k:"no"});
   };
   const doSolve=async()=>{
@@ -14101,7 +14178,7 @@ function WheelGame({session,data,readOnly=false,colors={}}){
     });
     busyRef.current=false;setSolveText("");
     if(res==="ok"){setSolveOpen(false);setMsg({t:"🎡 You solved it! +"+tgWFmt(TG_WHEEL_SOLVE)+" for your team 👑",k:"win"});}
-    else if(res==="no") setMsg({t:"Not quite. −"+tgWFmt(TG_WHEEL_WRONG)+" for your team. Keep guessing!",k:"no"});
+    else if(res==="no"){tgPlay("sad");setMsg({t:"Not quite. −"+tgWFmt(TG_WHEEL_WRONG)+" for your team. Keep guessing!",k:"no"});}
   };
   // Admins can add phrases but never see the puzzle on the board or the built-in list. Added phrases show masked.
   const addPhrase=async()=>{
@@ -14132,7 +14209,7 @@ function WheelGame({session,data,readOnly=false,colors={}}){
   const ev=fresh?d.lastEvent:null;
   useEffect(()=>{
     if(doc_===null) return;
-    const show=(x)=>{setBanner(x);tgFireConfetti(canvasRef.current,true);clearTimeout(bannerTimer.current);bannerTimer.current=setTimeout(()=>setBanner(null),10000);};
+    const show=(x)=>{setBanner(x);tgFireConfetti(canvasRef.current,true);tgPlay("fanfare");clearTimeout(bannerTimer.current);bannerTimer.current=setTimeout(()=>setBanner(null),10000);};
     if(seenRef.current===undefined){seenRef.current=ev?ev.id:null;if(ev&&Date.now()-new Date(ev.at).getTime()<90000) show(ev);return;}
     if(ev&&ev.id!==seenRef.current){seenRef.current=ev.id;show(ev);}
   },[ev&&ev.id,doc_===null]);
@@ -14386,7 +14463,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
     {picker}
     <div style={{background:"linear-gradient(135deg,#7c2d12,#c2410c,#ea580c)",color:"white",borderRadius:14,padding:"13px 16px",marginBottom:12,display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
       <div><div style={{fontSize:17,fontWeight:800}}>{g.e} This week's game: {g.n}</div><div style={{fontSize:12,opacity:.9,marginTop:1}}>{recent?"New this week! Tap ? any time to see how to play.":"Tap ? any time to see how to play."}</div></div>
-      <button onClick={()=>{const nv=!howOpen;setHowOpen(nv);if(!nv) tgHowSet(game,uid,true);else tgHowSet(game,uid,false);}} aria-label="How to play" title="How to play" style={{background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontWeight:900,fontSize:16,cursor:"pointer"}}>?</button>
+      <div style={{display:"flex",gap:8,alignItems:"center"}}><TgSoundBtn/><button onClick={()=>{const nv=!howOpen;setHowOpen(nv);if(!nv) tgHowSet(game,uid,true);else tgHowSet(game,uid,false);}} aria-label="How to play" title="How to play" style={{background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontWeight:900,fontSize:16,cursor:"pointer"}}>?</button></div>
     </div>
     <TgHowTo game={game} uid={uid} open={howOpen} setOpen={setHowOpen}/>
     {game==="monopoly"&&isSuper&&<div style={{marginBottom:12}}>
