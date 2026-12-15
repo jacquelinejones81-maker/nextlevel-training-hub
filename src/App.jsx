@@ -12634,11 +12634,11 @@ function TgHowTo({game,uid,open,setOpen}){
     <>Your <b>net worth</b> is game money. The <b>team with the highest net worth when the week ends Sunday night wins</b>, and the game runs the whole week.</>,
     <>This game runs on the <b>honor system</b>. Please be honest with your results in the Scorecard and Production tab.</>,
   ]:game==="wheel"?[
-    <>Every time you <b>do something that earns income</b>, tap it under the wheel. That <b>spins the wheel</b> for you.</>,
+    <>Every time you <b>do something that earns income</b>, tap it under the wheel. Each activity earns you <b>one turn</b>. Then you choose: <b>spin the wheel</b> or <b>solve the puzzle</b>. You can't do either without logging an activity first.</>,
     <>Land on a <b>dollar space</b> and you <b>pick a letter</b>. Every copy of that letter in the puzzle earns that amount for <b>your team's bank</b>.</>,
     <><b>FREE VOWEL</b> lets you pick a vowel ($150 each). <b>MYSTERY</b> reveals a letter for you ($500 each).</>,
     <>A wrong letter earns $0, but your activity is still logged in the feed. Each letter can only be called once, and everyone can see <b>who called what</b>.</>,
-    <>Think you know it? Tap <b>I know it</b> and type the phrase. Right: <b>+$2,500</b> for your team and a new puzzle starts. Wrong: <b>−$500</b>.</>,
+    <>Think you know it? Use your turn to <b>solve the puzzle</b> instead of spinning and type the phrase. Right: <b>+$2,500</b> for your team and a new puzzle starts. Wrong: <b>−$500</b> and your turn is used up.</>,
     <>The team with the <b>most game money on Sunday night wins</b>. It resets every Monday. It's game money only and has nothing to do with real production.</>,
   ]:game==="pie"?[
     <>Every time you <b>do something that earns income</b>, tap it on <b>My pie</b>.</>,
@@ -14229,7 +14229,7 @@ function tgWPick(cur){
 function tgWSolve(cur,o){
   const cp=tgWCur(cur),tk=o.team||"__other";
   const sol={phrase:cp.phrase,cat:cp.cat,who:o.who,team:o.team||null,earn:TG_WHEEL_SOLVE,at:o.iso,auto:!!o.auto};
-  const entry={id:"s"+Date.now()+"-"+Math.random().toString(36).slice(2,6),ownerId:o.whoId,name:o.who,team:o.team||null,activity:"Solved",text:"SOLVED the puzzle · +"+tgWFmt(TG_WHEEL_SOLVE),at:o.iso};
+  const entry={id:"s"+Date.now()+"-"+Math.random().toString(36).slice(2,6),ownerId:o.whoId,name:o.who,team:o.team||null,activity:"Solved",text:"SOLVED the puzzle · +"+tgWFmt(TG_WHEEL_SOLVE)+(o.act?" · used "+o.act:""),at:o.iso};
   return tgWPick({...cur,bank:{...(cur.bank||{}),[tk]:((cur.bank||{})[tk]||0)+TG_WHEEL_SOLVE},
     solved:[sol,...(cur.solved||[])].slice(0,50),log:[entry,...(cur.log||[])].slice(0,200),lastEvent:{id:entry.id,name:o.who,phrase:cp.phrase,team:o.team||null,at:o.iso}});
 }
@@ -14287,6 +14287,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
   const solved=(fresh&&d.solved)||[];
   const log=(fresh&&d.log)||[];
   const pend=(fresh&&d.pend&&me&&d.pend[me])||null;
+  const myTurn=(fresh&&d.turn&&me&&d.turn[me])||null; // an activity they logged that has not been used yet: spin OR solve
   const psg=pend?TG_WHEEL_SEG[pend.idx]:null;
   const picking=!!psg&&!anim;
   const canLog=!readOnly&&!!me;
@@ -14304,7 +14305,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     if(cur.week!==week){
       let hist=(cur.history||[]).slice();
       if(cur.week&&cur.bank&&Object.keys(cur.bank).length) hist.unshift({week:cur.week,bank:cur.bank,solved:(cur.solved||[]).length});
-      cur=tgWPick({...cur,week,bank:{},solved:[],log:[],lastEvent:null,history:hist.slice(0,12)});
+      cur=tgWPick({...cur,week,bank:{},solved:[],log:[],turn:{},lastEvent:null,history:hist.slice(0,12)});
     }
     if(!cur.cur) cur=tgWPick(cur);
     const next=fn(cur);
@@ -14312,11 +14313,29 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     tx.set(ref,next);
   }));
   const newId=()=>Date.now()+"-"+Math.random().toString(36).slice(2,7);
-  const doSpin=async(act)=>{
-    if(!canLog||anim||pend||busyRef.current||cp.none) return;
+  // Logging an activity earns ONE turn: spin the wheel or solve the puzzle (their choice). Nothing can be spun or solved without one.
+  const earnTurn=async(act)=>{
+    if(!canLog||anim||pend||myTurn||busyRef.current||cp.none) return;
     busyRef.current=true;setMsg(null);
-    let res=null;
+    let ok=false;
     await runTx(cur=>{
+      ok=false;
+      if((cur.pend||{})[me]||(cur.turn||{})[me]) return null;
+      const iso=new Date().toISOString();
+      ok=true;
+      return {...cur,turn:{...(cur.turn||{}),[me]:{act,at:iso}},updatedAt:iso};
+    });
+    busyRef.current=false;
+    if(!ok) return;
+    {const scKey=tgScKeyFor(act);if(scSync&&scKey&&onUpdateData&&!readOnly) tgScBump(data,onUpdateData,me,scKey,1);}
+    tgPlay("click");
+    setMsg({t:"✅ "+act+" logged! Now choose your turn: spin the wheel or solve the puzzle.",k:"ok"});
+  };
+  const doSpin=async()=>{
+    if(!canLog||anim||pend||!myTurn||busyRef.current||cp.none) return;
+    busyRef.current=true;setMsg(null);
+    let res=null,act=myTurn.act;
+    const spinTx=(cur,act)=>{
       res=null;
       if((cur.pend||{})[me]) return null;
       const iso=new Date().toISOString(),id=newId();
@@ -14336,12 +14355,21 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
       if(sg.k==="v"&&"AEIOU".split("").every(c=>cl[c])){res={idx,text:"FREE VOWEL! No vowels left to pick. Your activity is still logged."};return noteOnly("free vowel · none left");}
       res={idx,pick:true};
       return {...base,pend:{...(cur.pend||{}),[me]:{id,idx,act,at:iso}}};
+    };
+    await runTx(cur=>{
+      res=null;
+      const tn=(cur.turn||{})[me];
+      if(!tn||(cur.pend||{})[me]) return null;
+      const out=spinTx(cur,tn.act);
+      if(!out) return null;
+      act=tn.act;
+      const nt={...(cur.turn||{})};delete nt[me];
+      return {...out,turn:nt};
     });
     busyRef.current=false;
     if(!res) return;
     const n=TG_WHEEL_SEG.length;
     tgPlay("spin");
-    {const scKey=tgScKeyFor(act);if(scSync&&scKey&&onUpdateData&&!readOnly) tgScBump(data,onUpdateData,me,scKey,1);}
     setSpinAct(act);setAnim(true);
     setRot(r0=>Math.ceil(r0/360)*360+360*6+(360-(res.idx+.5)*360/n));
     const txt=res.text,wantPick=!!res.pick,landSg=TG_WHEEL_SEG[res.idx]||{};
@@ -14374,14 +14402,19 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     busyRef.current=true;let res=null;
     await runTx(cur=>{
       res=null;
+      const tn=(cur.turn||{})[me];
+      if(!tn||(cur.pend||{})[me]){res="noturn";return null;}
+      const nt={...(cur.turn||{})};delete nt[me];
       const iso=new Date().toISOString(),tk=myTeam||"__other",ph=tgWCur(cur).phrase;
-      if(g===ph){res="ok";return tgWSolve({...cur,updatedAt:iso},{who:myName,whoId:me,team:myTeam||null,iso});}
+      if(g===ph){res="ok";return {...tgWSolve({...cur,updatedAt:iso},{who:myName,whoId:me,team:myTeam||null,iso,act:tn.act}),turn:nt};}
       res="no";
-      const entry={id:newId(),ownerId:me,name:myName,team:myTeam||null,activity:"Solved",text:"guessed wrong · −"+tgWFmt(TG_WHEEL_WRONG),at:iso};
-      return {...cur,bank:{...(cur.bank||{}),[tk]:Math.max(0,((cur.bank||{})[tk]||0)-TG_WHEEL_WRONG)},log:[entry,...(cur.log||[])].slice(0,200),updatedAt:iso};
+      const entry={id:newId(),ownerId:me,name:myName,team:myTeam||null,activity:"Solved",text:"guessed wrong · −"+tgWFmt(TG_WHEEL_WRONG)+" · used "+tn.act,at:iso};
+      return {...cur,turn:nt,bank:{...(cur.bank||{}),[tk]:Math.max(0,((cur.bank||{})[tk]||0)-TG_WHEEL_WRONG)},log:[entry,...(cur.log||[])].slice(0,200),updatedAt:iso};
     });
     busyRef.current=false;setSolveText("");
-    if(res==="ok"){setSolveOpen(false);setMsg({t:"🎡 You solved it! +"+tgWFmt(TG_WHEEL_SOLVE)+" for your team 👑",k:"win"});}
+    if(res==="noturn"){setSolveOpen(false);setMsg({t:"Log an activity first. Every spin or solve needs one.",k:"no"});return;}
+    setSolveOpen(false);
+    if(res==="ok"){setMsg({t:"🎡 You solved it! +"+tgWFmt(TG_WHEEL_SOLVE)+" for your team 👑",k:"win"});}
     else if(res==="no"){tgPlay("sad");setMsg({t:"Not quite. −"+tgWFmt(TG_WHEEL_WRONG)+" for your team. Keep guessing!",k:"no"});}
   };
   // Admins can add phrases but never see the puzzle on the board or the built-in list. Added phrases show masked.
@@ -14432,7 +14465,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
   const polar=(r,a)=>[(r*Math.cos(a)),(r*Math.sin(a))];
   const status=anim?{t:"🎡 Spinning for "+spinAct+"...",k:""}
     :picking?{t:psg.k==="v"?"🎡 FREE VOWEL! Pick a vowel above (A E I O U). Each one in the puzzle earns "+tgWFmt(TG_WHEEL_VOWEL):"🎡 "+(psg.f?"JACKPOT "+tgWFmt(psg.a)+"! Pick a letter above. If it's in the puzzle your team earns "+tgWFmt(psg.a)+" flat":tgWFmt(psg.a)+"! Pick a letter above. Each one in the puzzle earns "+tgWFmt(psg.a)),k:""}
-    :msg?msg:{t:canLog?"Tap what you did below to spin the wheel":"Preview — spinning is turned off here.",k:""};
+    :msg?msg:{t:canLog?"Tap what you did below to earn a turn":"Preview — spinning is turned off here.",k:""};
   const sty={ok:{background:"#14532d",color:"#bbf7d0"},no:{background:"#7f1d1d",color:"#fecaca"},win:{background:"#fde047",color:"#1e1b4b"},"":{background:"rgba(255,255,255,.08)",color:"white"}};
   const shown=phrase.replace(/ /g,"").split("").filter(c=>called[c]).length,total=phrase.replace(/ /g,"").length;
   const alphaClick=(l)=>{
@@ -14488,12 +14521,18 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
               <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",width:"23%",aspectRatio:"1",borderRadius:"50%",background:"radial-gradient(circle,#fde047,#f59e0b)",border:"4px solid #fff",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,fontSize:12,color:"#7c2d12",textAlign:"center",lineHeight:1.05,boxShadow:"0 2px 8px rgba(0,0,0,.5)",zIndex:2}}>{anim?<span>GOOD<br/>LUCK</span>:<span>SPIN<br/>BELOW</span>}</div>
             </div>
           </div>
-          {canLog&&<><div style={{fontSize:13,fontWeight:800,margin:"14px 0 6px",color:"#e0e7ff"}}>What did you do? <span style={{fontWeight:600,opacity:.7}}>(spins the wheel)</span></div>
+          {canLog&&<><div style={{fontSize:13,fontWeight:800,margin:"14px 0 6px",color:"#e0e7ff"}}>What did you do? <span style={{fontWeight:600,opacity:.7}}>(earns you one turn: spin or solve)</span></div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
-            {TG_WHEEL_ACTS.map(a=><button key={a} disabled={anim||picking||!!pend||cp.none} onClick={()=>doSpin(a)} style={{textAlign:"left",padding:"9px 10px",border:"2px solid rgba(255,255,255,.2)",borderRadius:10,background:"rgba(255,255,255,.08)",color:"white",fontSize:13,fontWeight:700,cursor:(anim||picking||pend)?"default":"pointer",opacity:(anim||picking||pend)?.4:1}}>{(TG_SUMMIT_EMOJI[a]||"➕")+" "+a}</button>)}
+            {TG_WHEEL_ACTS.map(a=><button key={a} disabled={anim||picking||!!pend||!!myTurn||cp.none} onClick={()=>earnTurn(a)} style={{textAlign:"left",padding:"9px 10px",border:"2px solid rgba(255,255,255,.2)",borderRadius:10,background:"rgba(255,255,255,.08)",color:"white",fontSize:13,fontWeight:700,cursor:(anim||picking||pend||myTurn)?"default":"pointer",opacity:(anim||picking||pend||myTurn)?.4:1}}>{(TG_SUMMIT_EMOJI[a]||"➕")+" "+a}</button>)}
           </div>
-          <button onClick={()=>setSolveOpen(v=>!v)} style={{width:"100%",marginTop:10,padding:12,borderRadius:10,border:"2px solid #fde047",background:"transparent",color:"#fde047",fontWeight:800,fontSize:14,cursor:"pointer"}}>💡 I know it! Solve the puzzle</button>
-          {solveOpen&&<div style={{marginTop:8}}>
+          {myTurn&&!anim&&!picking?<div style={{marginTop:12,padding:12,borderRadius:12,background:"rgba(253,224,71,.12)",border:"2px solid #fde047"}}>
+            <div style={{fontWeight:800,color:"#fde047",fontSize:14}}>{(TG_SUMMIT_EMOJI[myTurn.act]||"✅")+" "+myTurn.act} logged! Choose your turn:</div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:8}}>
+              <button onClick={doSpin} style={{padding:12,borderRadius:10,border:"none",background:"#fde047",color:"#1e1b4b",fontWeight:900,fontSize:14,cursor:"pointer"}}>🎡 Spin the wheel</button>
+              <button onClick={()=>setSolveOpen(v=>!v)} style={{padding:12,borderRadius:10,border:"2px solid #fde047",background:solveOpen?"rgba(253,224,71,.2)":"transparent",color:"#fde047",fontWeight:900,fontSize:14,cursor:"pointer"}}>💡 Solve the puzzle</button>
+            </div>
+          </div>:!anim&&!picking&&<div style={{marginTop:10,fontSize:12.5,opacity:.75,textAlign:"center"}}>🔒 To spin or solve, log an activity above first. Each activity earns one turn.</div>}
+          {solveOpen&&myTurn&&<div style={{marginTop:8}}>
             <input value={solveText} onChange={e=>setSolveText(e.target.value)} placeholder="Type the whole phrase" maxLength={70} style={{width:"100%",padding:10,borderRadius:10,border:"2px solid #fde047",fontSize:14,textTransform:"uppercase",boxSizing:"border-box"}}/>
             <button onClick={doSolve} style={{marginTop:6,width:"100%",padding:11,border:"none",borderRadius:10,background:"#fde047",color:"#1e1b4b",fontWeight:800,cursor:"pointer"}}>Submit answer</button>
             <div style={{fontSize:12,opacity:.7,marginTop:5}}>A wrong answer costs your team {tgWFmt(TG_WHEEL_WRONG)}.</div>
@@ -14646,7 +14685,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {opt("race","🏁","Team Race","Each team's car races around the track, powered by scorecard results. First across the finish line wins the week.")}
       {opt("summit","⛰️","Summit Climb","Everyone climbs the mountain by logging income-producing activities. Reach the Peak to join the Peak Club.")}
       {opt("pie","🥧","Team Pie","Everyone has a pie with a wedge for each kind of income-producing activity. Fill the whole pie to join the Pie Club. The team with the most wedges wins the week.")}
-      {opt("wheel","🎡","Team Wheel","Tap what you did and spin the wheel. Pick a letter and earn game money for every copy in the puzzle. Solve the puzzle for a bonus. The team with the most money wins the week.")}
+      {opt("wheel","🎡","Team Wheel","Tap what you did to earn a turn, then spin the wheel or solve the puzzle. Pick a letter and earn game money for every copy in the puzzle. Solve the puzzle for a bonus. The team with the most money wins the week.")}
       {opt("monopoly","🎩","Team Monopoly","Everything you log moves your token around the board: Life Apps, investments, recruits, calls, contacts and appointments. Buy properties, build houses and hotels, collect rent, and watch out for Jail.")}
       {opt("off","⏸️","No game this week","Team Games is hidden from the menu until you turn a game back on.")}
       {pickG==="race"&&<div style={{margin:"4px 0 10px"}}><div style={{fontSize:12,fontWeight:700,color:C.textMid,marginBottom:3}}>Finish line (points per team member, 1 per call, 1 per contact, 5 per appt set, 10 per appt done)</div><input type="number" min="10" max="1000" value={pickFinish} onChange={e=>setPickFinish(e.target.value)} style={{padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:13,width:120}}/></div>}
