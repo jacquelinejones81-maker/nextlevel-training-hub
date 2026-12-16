@@ -12637,6 +12637,7 @@ function TgHowTo({game,uid,open,setOpen}){
     <>Every time you <b>do something that earns income</b>, tap it under the wheel. Each activity earns you <b>one turn</b>. Then you choose: <b>spin the wheel</b> or <b>solve the puzzle</b>. You can't do either without logging an activity first.</>,
     <>Land on a <b>dollar space</b> and you <b>pick a letter</b>. Every copy of that letter in the puzzle earns that amount for <b>your team's bank</b>.</>,
     <><b>FREE VOWEL</b> lets you pick a vowel ($150 each). <b>MYSTERY</b> reveals a letter for you ($500 each).</>,
+    <>Watch out for <b>BANKRUPT</b>! Your team's bank drops to <b>$0</b>. Your activity is still logged, but the turn is used up.</>,
     <>A wrong letter earns $0, but your activity is still logged in the feed. Each letter can only be called once, and everyone can see <b>who called what</b>.</>,
     <>Think you know it? Use your turn to <b>solve the puzzle</b> instead of spinning and type the phrase. Right: <b>+$2,500</b> for your team and a new puzzle starts. Wrong: <b>−$500</b> and your turn is used up.</>,
     <>The team with the <b>most game money on Sunday night wins</b>. It resets every Monday. It's game money only and has nothing to do with real production.</>,
@@ -13998,7 +13999,7 @@ function PieGame({session,data,readOnly=false,colors={},scSync=true,onUpdateData
 const TG_WHEEL_ACTS=["Life App","Investment","Training Appt","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint","Appt Set","Appt Done"];
 const TG_WHEEL_SEG=[
   {t:"$300",c:"#2563eb",k:"d",a:300},{t:"$500",c:"#f8fafc",k:"d",a:500},{t:"$250",c:"#16a34a",k:"d",a:250},{t:"$700",c:"#e11d48",k:"d",a:700},
-  {t:"FREE\nVOWEL",c:"#9333ea",k:"v"},{t:"$400",c:"#f59e0b",k:"d",a:400},{t:"$1,000",c:"#0891b2",k:"d",a:1000},{t:"$350",c:"#f8fafc",k:"d",a:350},
+  {t:"FREE\nVOWEL",c:"#9333ea",k:"v"},{t:"$400",c:"#f59e0b",k:"d",a:400},{t:"$1,000",c:"#0891b2",k:"d",a:1000},{t:"BANK\nRUPT",c:"#111827",k:"b"},
   {t:"$600",c:"#16a34a",k:"d",a:600},{t:"MYSTERY\n$500",c:"#475569",k:"m"},{t:"$450",c:"#e11d48",k:"d",a:450},{t:"$800",c:"#f59e0b",k:"d",a:800},
   {t:"$2,500\nJACKPOT",c:"#0d9488",k:"d",a:2500,f:1},{t:"$300",c:"#2563eb",k:"d",a:300},{t:"FREE\nVOWEL",c:"#9333ea",k:"v"},{t:"$500",c:"#f8fafc",k:"d",a:500}];
 const TG_WHEEL_PUZ=[
@@ -14213,6 +14214,7 @@ const TG_WHEEL_PUZ=[
 ];
 const TG_WHEEL_SOLVE=2500,TG_WHEEL_WRONG=500,TG_WHEEL_VOWEL=150,TG_WHEEL_MYST=500;
 const tgWNorm=(s)=>String(s||"").toUpperCase().replace(/[^A-Z ]/g," ").replace(/\s+/g," ").trim().slice(0,60);
+const tgWLivePend=(cur,me)=>{const p=((cur&&cur.pend)||{})[me];return p&&TG_WHEEL_SEG[p.idx]&&TG_WHEEL_SEG[p.idx].k!=="b"?p:null;};
 const tgWFmt=(n)=>"$"+Number(n||0).toLocaleString();
 const tgWCur=(d)=>{
   const c=d&&d.cur,ph=c?tgWNorm(c.phrase):"";
@@ -14286,7 +14288,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
   const bank=(fresh&&d.bank)||{};
   const solved=(fresh&&d.solved)||[];
   const log=(fresh&&d.log)||[];
-  const pend=(fresh&&d.pend&&me&&d.pend[me])||null;
+  const pend=(fresh&&d.pend&&me&&d.pend[me]&&TG_WHEEL_SEG[d.pend[me].idx]&&TG_WHEEL_SEG[d.pend[me].idx].k!=="b"&&d.pend[me])||null;
   const myTurn=(fresh&&d.turn&&me&&d.turn[me])||null; // an activity they logged that has not been used yet: spin OR solve
   const psg=pend?TG_WHEEL_SEG[pend.idx]:null;
   const picking=!!psg&&!anim;
@@ -14320,7 +14322,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     let ok=false;
     await runTx(cur=>{
       ok=false;
-      if((cur.pend||{})[me]||(cur.turn||{})[me]) return null;
+      if(tgWLivePend(cur,me)||(cur.turn||{})[me]) return null;
       const iso=new Date().toISOString();
       ok=true;
       return {...cur,turn:{...(cur.turn||{}),[me]:{act,at:iso}},updatedAt:iso};
@@ -14337,7 +14339,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     let res=null,act=myTurn.act;
     const spinTx=(cur,act)=>{
       res=null;
-      if((cur.pend||{})[me]) return null;
+      if(tgWLivePend(cur,me)) return null;
       const iso=new Date().toISOString(),id=newId();
       const idx=Math.floor(Math.random()*TG_WHEEL_SEG.length),sg=TG_WHEEL_SEG[idx];
       const ph=tgWCur(cur).phrase,cl=cur.called||{};
@@ -14352,6 +14354,11 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
         res={idx,text:"MYSTERY! "+r.n+" "+l+(r.n>1?"s":"")+" revealed free: +"+tgWFmt(r.earn)};
         return r.next;
       }
+      if(sg.k==="b"){
+        const tk=myTeam||"__other",lost=Number((cur.bank||{})[tk])||0;
+        res={idx,text:lost?"BANKRUPT! Your team's bank drops to $0. You lost "+tgWFmt(lost)+". Your activity is still logged.":"BANKRUPT! Your team's bank was already $0. Your activity is still logged.",bad:true};
+        return {...noteOnly("BANKRUPT · team lost "+tgWFmt(lost)),bank:{...(cur.bank||{}),[tk]:0}};
+      }
       if(sg.k==="v"&&"AEIOU".split("").every(c=>cl[c])){res={idx,text:"FREE VOWEL! No vowels left to pick. Your activity is still logged."};return noteOnly("free vowel · none left");}
       res={idx,pick:true};
       return {...base,pend:{...(cur.pend||{}),[me]:{id,idx,act,at:iso}}};
@@ -14359,7 +14366,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     await runTx(cur=>{
       res=null;
       const tn=(cur.turn||{})[me];
-      if(!tn||(cur.pend||{})[me]) return null;
+      if(!tn||tgWLivePend(cur,me)) return null;
       const out=spinTx(cur,tn.act);
       if(!out) return null;
       act=tn.act;
@@ -14373,7 +14380,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     setSpinAct(act);setAnim(true);
     setRot(r0=>Math.ceil(r0/360)*360+360*6+(360-(res.idx+.5)*360/n));
     const txt=res.text,wantPick=!!res.pick,landSg=TG_WHEEL_SEG[res.idx]||{};
-    setTimeout(()=>{tgPlay(landSg.k==="m"?"mystery":landSg.k==="v"?"vowel":landSg.f?"jackpot":"ding");setAnim(false);if(txt) setMsg({t:"🎡 "+txt,k:"ok"});if(wantPick&&boardRef.current&&boardRef.current.scrollIntoView) boardRef.current.scrollIntoView({behavior:"smooth",block:"start"});},4400);
+    setTimeout(()=>{tgPlay(landSg.k==="b"?"sad":landSg.k==="m"?"mystery":landSg.k==="v"?"vowel":landSg.f?"jackpot":"ding");setAnim(false);if(txt) setMsg({t:"🎡 "+txt,k:"ok"});if(wantPick&&boardRef.current&&boardRef.current.scrollIntoView) boardRef.current.scrollIntoView({behavior:"smooth",block:"start"});},4400);
   };
   const doPick=async(l)=>{
     if(!picking||busyRef.current) return;
@@ -14403,7 +14410,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     await runTx(cur=>{
       res=null;
       const tn=(cur.turn||{})[me];
-      if(!tn||(cur.pend||{})[me]){res="noturn";return null;}
+      if(!tn||tgWLivePend(cur,me)){res="noturn";return null;}
       const nt={...(cur.turn||{})};delete nt[me];
       const iso=new Date().toISOString(),tk=myTeam||"__other",ph=tgWCur(cur).phrase;
       if(g===ph){res="ok";return {...tgWSolve({...cur,updatedAt:iso},{who:myName,whoId:me,team:myTeam||null,iso,act:tn.act}),turn:nt};}
