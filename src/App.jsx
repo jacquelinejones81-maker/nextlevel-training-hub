@@ -1836,6 +1836,28 @@ function RefsEditor({rep,data,onUpdate}) {
   </div>;})}</div>;
 }
 
+// ── Which RVP (admin) a person belongs to, and that RVP's calendar links ──
+function tgRvpFor(data,rep){
+  const admins=(data&&data.admins)||[],trainers=(data&&data.trainers)||[];
+  if(!rep) return null;
+  const trn=trainers.find(t=>t.id===rep.trainerId);
+  let adm=admins.find(a=>a.id===rep.trainerId)               // trained directly by an admin
+       ||(trn&&admins.find(a=>a.id===trn.adminId))            // trainer's admin
+       ||admins.find(a=>a.id===rep.adminId)                   // admin set directly on the person
+       ||null;
+  if(!adm) return null;
+  // Older "RVP booking links" list: match by name so nobody loses the Meet link they already have
+  const nm=String(adm.name||"").toLowerCase().trim(),first=nm.split(/\s+/)[0];
+  const old=((data&&data.rvpBookingLinks)||[]).find(r=>r.link&&r.name&&(String(r.name).toLowerCase().trim()===nm||String(r.name).toLowerCase().trim().split(/\s+/)[0]===first));
+  return {
+    id:adm.id,name:adm.name,
+    meet:(adm.rvpMeetLink!==undefined?adm.rvpMeetLink:(old&&old.link))||"",
+    interview:adm.rvpInterviewLink||"",
+    finance:adm.rvpFinanceLink||"",
+    legacyMeet:(old&&old.link)||""
+  };
+}
+
 function RepView({rep,data,onUpdate,onUpdateData,readOnly,isOwnView=false,onOpenCommitment}) {
   const tgSt=useTgSettings();
   const tgOff=tgGameOf(tgSt)==="off";
@@ -2031,13 +2053,19 @@ function RepView({rep,data,onUpdate,onUpdateData,readOnly,isOwnView=false,onOpen
           <div style={{height:4,background:C.teal,borderRadius:2,width:pct+"%",transition:"width 0.3s"}}/>
         </div>
       </div>
-      {/* Meet with RVP — from rvpBookingLinks in Team Management */}
-      {(data.rvpBookingLinks||[]).filter(r=>r.link).length>0&&<div style={{marginTop:10,display:"flex",flexDirection:"column",gap:5}}>
-        {(data.rvpBookingLinks||[]).filter(r=>r.link).map((rvp,i)=><a key={i} href={rvp.link} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,padding:"6px 8px",borderRadius:6,background:"rgba(251,191,36,0.12)",border:"1px solid rgba(251,191,36,0.4)",textDecoration:"none"}}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="2"><path d="M8 2V5M16 2V5M3.5 9H20.5M21 8.5V17C21 20 19.5 22 16 22H8C4.5 22 3 20 3 17V8.5C3 5.5 4.5 3.5 8 3.5H16C19.5 3.5 21 5.5 21 8.5Z"/></svg>
-          <span style={{fontSize:12,color:"#fbbf24",fontWeight:600}}>Meet with RVP — {rvp.name}</span>
-        </a>)}
-      </div>}
+      {/* Meet with / Interview / Financial Services: only the links of this person's own RVP (set on the admin in Team Management) */}
+      {(()=>{
+        const rv=tgRvpFor(data,rep);
+        if(!rv) return null;
+        const items=[[rv.meet,"Meet with RVP — "+rv.name],[rv.interview,"Schedule an Interview — "+rv.name],[rv.finance,"Financial Services Appt — "+rv.name]].filter(x=>x[0]);
+        if(!items.length) return null;
+        return <div style={{marginTop:10,display:"flex",flexDirection:"column",gap:5}}>
+          {items.map(([lk,lb],i)=><a key={i} href={lk} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,padding:"6px 8px",borderRadius:6,background:"rgba(251,191,36,0.12)",border:"1px solid rgba(251,191,36,0.4)",textDecoration:"none"}}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="2"><path d="M8 2V5M16 2V5M3.5 9H20.5M21 8.5V17C21 20 19.5 22 16 22H8C4.5 22 3 20 3 17V8.5C3 5.5 4.5 3.5 8 3.5H16C19.5 3.5 21 5.5 21 8.5Z"/></svg>
+            <span style={{fontSize:12,color:"#fbbf24",fontWeight:600}}>{lb}</span>
+          </a>)}
+        </div>;
+      })()}
       {bookingLink&&<div style={{marginTop:6}}>
         <a href={bookingLink} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,padding:"6px 8px",borderRadius:6,background:"rgba(14,165,160,0.12)",border:"1px solid rgba(14,165,160,0.4)",textDecoration:"none"}}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={C.teal} strokeWidth="2"><path d="M8 2V5M16 2V5M3.5 9H20.5M21 8.5V17C21 20 19.5 22 16 22H8C4.5 22 3 20 3 17V8.5C3 5.5 4.5 3.5 8 3.5H16C19.5 3.5 21 5.5 21 8.5Z"/></svg>
@@ -3078,6 +3106,10 @@ function ManageTeamPage({data,onUpdate}) {
           {!a.isSuperAdmin&&<button onClick={()=>updateLocal({...localData,admins:admins.filter((_,j)=>j!==i)})} style={{color:C.danger,background:"none",border:"none",cursor:"pointer"}}>x</button>}
         </div>
         <input placeholder="Booking link (shows in Appts tab for your assigned reps)" value={a.bookingLink||""} onChange={e=>{const u=admins.map((ad,j)=>j===i?{...ad,bookingLink:e.target.value}:ad);updateLocal({...localData,admins:u});}} style={{width:"100%",padding:"4px 7px",borderRadius:6,border:`1px solid ${C.border}`,fontSize:12,color:C.text,boxSizing:"border-box",marginBottom:4}}/>
+        <div style={{fontSize:11,fontWeight:700,color:C.textMid,margin:"6px 0 3px"}}>RVP calendar links (shown in the sidebar of everyone on this admin's team)</div>
+        <input placeholder="Meet with me link" value={a.rvpMeetLink!==undefined?a.rvpMeetLink:(((localData.rvpBookingLinks||[]).find(r=>r.link&&r.name&&String(r.name).toLowerCase().split(/\s+/)[0]===String(a.name||"").toLowerCase().split(/\s+/)[0])||{}).link||"")} onChange={e=>{const u=admins.map((ad,j)=>j===i?{...ad,rvpMeetLink:e.target.value.trim()}:ad);updateLocal({...localData,admins:u});}} style={{width:"100%",padding:"4px 7px",borderRadius:6,border:`1px solid ${C.border}`,fontSize:12,color:C.text,boxSizing:"border-box",marginBottom:4}}/>
+        <input placeholder="Schedule an Interview link" value={a.rvpInterviewLink||""} onChange={e=>{const u=admins.map((ad,j)=>j===i?{...ad,rvpInterviewLink:e.target.value.trim()}:ad);updateLocal({...localData,admins:u});}} style={{width:"100%",padding:"4px 7px",borderRadius:6,border:`1px solid ${C.border}`,fontSize:12,color:C.text,boxSizing:"border-box",marginBottom:4}}/>
+        <input placeholder="Schedule a Financial Services Appointment link" value={a.rvpFinanceLink||""} onChange={e=>{const u=admins.map((ad,j)=>j===i?{...ad,rvpFinanceLink:e.target.value.trim()}:ad);updateLocal({...localData,admins:u});}} style={{width:"100%",padding:"4px 7px",borderRadius:6,border:`1px solid ${C.border}`,fontSize:12,color:C.text,boxSizing:"border-box",marginBottom:4}}/>
         <input placeholder="DGO link (shows in a new rep's 3x3x3 banner, scheduling their Digital Grand Opening)" value={a.dgoLink||""} onChange={e=>{const u=admins.map((ad,j)=>j===i?{...ad,dgoLink:e.target.value}:ad);updateLocal({...localData,admins:u});}} style={{width:"100%",padding:"4px 7px",borderRadius:6,border:`1px solid ${C.border}`,fontSize:12,color:C.text,boxSizing:"border-box",marginBottom:4}}/>
         <input placeholder="3x3x3 video link for your new reps (YouTube embed or Google Drive /preview link)" value={a.threeByThreeVideoUrl||""} onChange={e=>{const u=admins.map((ad,j)=>j===i?{...ad,threeByThreeVideoUrl:e.target.value.trim()}:ad);updateLocal({...localData,admins:u});}} style={{width:"100%",padding:"4px 7px",borderRadius:6,border:`1px solid ${C.border}`,fontSize:12,color:C.text,boxSizing:"border-box",marginBottom:4}}/>
         <input placeholder="Phone (shown to MoneyMap as Your Financial Rep)" value={a.phone||""} onChange={e=>{const u=admins.map((ad,j)=>j===i?{...ad,phone:e.target.value}:ad);updateLocal({...localData,admins:u});}} style={{width:"100%",padding:"4px 7px",borderRadius:6,border:`1px solid ${C.border}`,fontSize:12,color:C.text,boxSizing:"border-box",marginBottom:4}}/>
@@ -3140,7 +3172,7 @@ function ManageTeamPage({data,onUpdate}) {
     {/* RVP Booking Links */}
     <Card style={{marginBottom:14}}>
       <div style={{fontSize:13,fontWeight:700,color:C.textMid,marginBottom:4}}>RVP Booking Links</div>
-      <div style={{fontSize:11,color:C.textLight,marginBottom:8}}>These show as "Meet with RVP" buttons in every rep's sidebar. Add one per RVP.</div>
+      <div style={{fontSize:11,color:C.textLight,marginBottom:8}}>Older list. Reps now see only their own RVP's links, which you set on each admin above. This list is only used to pre-fill an admin's Meet link by name.</div>
       {(localData.rvpBookingLinks||[]).map((rvp,i)=><div key={i} style={{borderRadius:8,border:`1px solid ${C.border}`,padding:8,marginBottom:6}}>
         <div style={{display:"flex",gap:6,alignItems:"center",marginBottom:5}}>
           <input value={rvp.name||""} onChange={e=>{const u=(localData.rvpBookingLinks||[]).map((r,j)=>j===i?{...r,name:e.target.value}:r);updateLocal({...localData,rvpBookingLinks:u});}} placeholder="RVP Name" style={{flex:1,padding:"4px 7px",borderRadius:6,border:`1px solid ${C.border}`,fontSize:13,color:C.text,fontWeight:600}}/>
