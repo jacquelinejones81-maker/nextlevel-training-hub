@@ -2057,19 +2057,19 @@ function RepView({rep,data,onUpdate,onUpdateData,readOnly,isOwnView=false,onOpen
       {(()=>{
         const rv=tgRvpFor(data,rep);
         if(!rv) return null;
-        const items=[[rv.meet,"Meet with RVP — "+rv.name],[rv.interview,"Schedule an Interview — "+rv.name],[rv.finance,"Financial Services Appt — "+rv.name]].filter(x=>x[0]);
+        const items=[[rv.meet,"Meet with RVP "+rv.name],[rv.interview,"Schedule an Interview with RVP "+rv.name],[rv.finance,"Schedule a Financial Services Appt with RVP "+rv.name]].filter(x=>x[0]);
         if(!items.length) return null;
         return <div style={{marginTop:10,display:"flex",flexDirection:"column",gap:5}}>
           {items.map(([lk,lb],i)=><a key={i} href={lk} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,padding:"6px 8px",borderRadius:6,background:"rgba(251,191,36,0.12)",border:"1px solid rgba(251,191,36,0.4)",textDecoration:"none"}}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="2"><path d="M8 2V5M16 2V5M3.5 9H20.5M21 8.5V17C21 20 19.5 22 16 22H8C4.5 22 3 20 3 17V8.5C3 5.5 4.5 3.5 8 3.5H16C19.5 3.5 21 5.5 21 8.5Z"/></svg>
-            <span style={{fontSize:12,color:"#fbbf24",fontWeight:600}}>{lb}</span>
+            <svg width="11" height="11" style={{flexShrink:0}} viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="2"><path d="M8 2V5M16 2V5M3.5 9H20.5M21 8.5V17C21 20 19.5 22 16 22H8C4.5 22 3 20 3 17V8.5C3 5.5 4.5 3.5 8 3.5H16C19.5 3.5 21 5.5 21 8.5Z"/></svg>
+            <span style={{fontSize:12,color:"#fbbf24",fontWeight:600,textAlign:"center",lineHeight:1.3}}>{lb}</span>
           </a>)}
         </div>;
       })()}
-      {bookingLink&&<div style={{marginTop:6}}>
-        <a href={bookingLink} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,padding:"6px 8px",borderRadius:6,background:"rgba(14,165,160,0.12)",border:"1px solid rgba(14,165,160,0.4)",textDecoration:"none"}}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={C.teal} strokeWidth="2"><path d="M8 2V5M16 2V5M3.5 9H20.5M21 8.5V17C21 20 19.5 22 16 22H8C4.5 22 3 20 3 17V8.5C3 5.5 4.5 3.5 8 3.5H16C19.5 3.5 21 5.5 21 8.5Z"/></svg>
-          <span style={{fontSize:12,color:C.teal,fontWeight:600}}>Schedule Training Appointment</span>
+      {bookingLink&&<div style={{marginTop:10}}>
+        <a href={bookingLink} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,padding:"7px 8px",borderRadius:6,background:"#f8fafc",border:"1px solid #ffffff",boxShadow:"0 0 10px rgba(255,255,255,0.25)",textDecoration:"none"}}>
+          <svg width="11" height="11" style={{flexShrink:0}} viewBox="0 0 24 24" fill="none" stroke="#0f1c33" strokeWidth="2"><path d="M8 2V5M16 2V5M3.5 9H20.5M21 8.5V17C21 20 19.5 22 16 22H8C4.5 22 3 20 3 17V8.5C3 5.5 4.5 3.5 8 3.5H16C19.5 3.5 21 5.5 21 8.5Z"/></svg>
+          <span style={{fontSize:12,color:"#0f1c33",fontWeight:800,textAlign:"center",lineHeight:1.3}}>Schedule Training Appointment</span>
         </a>
       </div>}
       {/* Rewatch milestone videos — only for granted access levels */}
