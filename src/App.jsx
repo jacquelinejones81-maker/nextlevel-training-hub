@@ -13034,6 +13034,7 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
   const [pickOpen,setPickOpen]=useState(false);
   const [pickG,setPickG]=useState("f");
   const [pickT,setPickT]=useState(0x1F3FF);
+  const [pickF,setPickF]=useState(0);
   const [banner,setBanner]=useState(null);
   const [saveStatus,setSaveStatus]=useState(null);
   const [showAdmin,setShowAdmin]=useState(false);
@@ -13138,10 +13139,10 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
     if(gone&&gone.sc&&onUpdateData) tgScBump(data,onUpdateData,gone.ownerId||me,tgScKeyFor(gone.activity),-1,gone.at);
   };
   const avOf=(id)=>tgClimberEmoji(id&&d.av&&d.av[id]);
-  const openPicker=()=>{const cur=d.av&&d.av[me];if(cur){setPickG(cur.g==="m"?"m":"f");setPickT(Number(cur.t)||0);}setPickOpen(true);};
+  const openPicker=()=>{const cur=d.av&&d.av[me];if(cur){setPickG(cur.g==="m"?"m":"f");setPickT(Number(cur.t)||0);setPickF(cur.f?1:0);}setPickOpen(true);};
   const saveClimber=async()=>{
     if(!canLog) return;
-    await runTx(cur=>({...cur,av:{...(cur.av||{}),[me]:{g:pickG,t:pickT}},updatedAt:new Date().toISOString()}));
+    await runTx(cur=>({...cur,av:{...(cur.av||{}),[me]:{g:pickG,t:pickT,f:pickF}},updatedAt:new Date().toISOString()}));
     setPickOpen(false);tgPlay("click");
   };
   const saveSetup=async()=>{
@@ -13201,7 +13202,7 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
             {cpPts.map((pt,i)=>cps[i]&&<g key={"cp"+i}><circle cx={pt.x} cy={pt.y} r="6" fill="#fff" stroke="#b45309" strokeWidth="3"/><text x={pt.x+(i===3?14:12)} y={pt.y+4} fontSize="13" fontWeight="800" fill="#451a03">{cps[i].l} · {cps[i].at}</text></g>)}
             {climbers.map((c,i)=>pos[i]&&<g key={(c.ownerId||c.name)} style={{transform:`translate(${pos[i].x}px,${pos[i].y}px)`,transition:"transform .9s ease"}}>
               {pos[i].top&&<text y="-20" textAnchor="middle" fontSize="16">👑</text>}
-              <text y="6" textAnchor="middle" fontSize={(c.ownerId===me||pos[i].top)?30:24}>{avOf(c.ownerId)}</text>
+              <text y="6" textAnchor="middle" transform={(d.av&&d.av[c.ownerId]&&d.av[c.ownerId].f)?"scale(-1,1)":undefined} fontSize={(c.ownerId===me||pos[i].top)?30:24}>{avOf(c.ownerId)}</text>
               <rect x={(c.ownerId===me||pos[i].top)?-24:-16} y="10" width={(c.ownerId===me||pos[i].top)?48:32} height="15" rx="7.5" fill={tcol(c.team)} stroke={c.ownerId===me?"#fbbf24":"#fff"} strokeWidth="2"/>
               <text y="21.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">{(c.ownerId===me||pos[i].top)?String(c.name).split(" ")[0]:String(c.name).charAt(0)}</text>
             </g>)}
@@ -13210,7 +13211,7 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
             <div><b style={{fontSize:20,color:C.text}}>{myN}</b> <span style={{fontSize:13,color:C.textMid}}>step{myN===1?"":"s"} this week · {badge(myN)}{nextCp?` · ${nextCp.at-myN} step${nextCp.at-myN===1?"":"s"} to the next checkpoint`:" · You made it! 👑"}</span></div>
             {canLog&&<div style={{position:"relative"}}>
               <div style={{display:"flex",gap:8,flexWrap:"wrap",justifyContent:"flex-end"}}>
-                <button onClick={openPicker} style={{...btn("white",C.text,"2px solid #e5e7eb"),fontSize:14,padding:"12px 14px"}}>{avOf(me)} My climber</button>
+                <button onClick={openPicker} style={{...btn("white",C.text,"2px solid #e5e7eb"),fontSize:14,padding:"12px 14px"}}><span style={{display:"inline-block",transform:(d.av&&d.av[me]&&d.av[me].f)?"scaleX(-1)":"none"}}>{avOf(me)}</span> My climber</button>
                 <button onClick={()=>setPopOpen(v=>!v)} style={{...btn(C.teal,"white"),fontSize:15,padding:"12px 18px"}}>🧗 I did one</button>
               </div>
               {popOpen&&<div onClick={()=>setPopOpen(false)} style={{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(15,23,42,0.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,zIndex:1000}}>
@@ -13234,8 +13235,12 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
                   <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8}}>
                     {TG_CLIMBER_TONES.map(([l,t])=><button key={l} onClick={()=>setPickT(t)} style={{padding:"8px 4px",borderRadius:12,border:`2px solid ${pickT===t?C.teal:"#e5e7eb"}`,background:pickT===t?"#f0fdfa":"white",cursor:"pointer",color:C.text}}><span style={{display:"block",fontSize:32,lineHeight:1.2}}>{tgClimberEmoji({g:pickG,t})}</span><span style={{fontSize:11,color:C.textMid}}>{l}</span></button>)}
                   </div>
+                  <div style={{fontSize:13,fontWeight:800,color:C.text,margin:"12px 0 5px"}}>Which way do you face?</div>
+                  <div style={{display:"flex",gap:8}}>
+                    {[[0,"Original"],[1,"Flipped ↔"]].map(([k,l])=><button key={k} onClick={()=>setPickF(k)} style={{flex:1,padding:10,borderRadius:12,border:`2px solid ${pickF===k?C.teal:"#e5e7eb"}`,background:pickF===k?"#f0fdfa":"white",fontSize:13,fontWeight:800,color:C.text,cursor:"pointer"}}><span style={{display:"inline-block",fontSize:22,transform:k?"scaleX(-1)":"none"}}>{tgClimberEmoji({g:pickG,t:pickT})}</span> {l}</button>)}
+                  </div>
                   <div style={{display:"flex",alignItems:"center",gap:12,background:"#f8fafc",borderRadius:12,padding:"10px 12px",marginTop:12}}>
-                    <span style={{fontSize:42,lineHeight:1}}>{tgClimberEmoji({g:pickG,t:pickT})}</span>
+                    <span style={{fontSize:42,lineHeight:1,display:"inline-block",transform:pickF?"scaleX(-1)":"none"}}>{tgClimberEmoji({g:pickG,t:pickT})}</span>
                     <div><b style={{fontSize:13}}>This is you on the mountain</b><div style={{fontSize:12,color:C.textMid}}>Everyone on the team sees this climber.</div></div>
                   </div>
                   <div style={{display:"flex",gap:8,marginTop:12}}>
