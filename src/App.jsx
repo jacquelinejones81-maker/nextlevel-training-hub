@@ -13089,8 +13089,9 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
       const f=Math.min(c.n,peak)/peak;const p=el.getPointAtLength(len*f);
       const top=c.n>=peak;
       if(top){const ti=tops.indexOf(c),row=Math.floor(ti/3),inRow=Math.min(3,tops.length-row*3),col=ti-row*3;return {x:p.x+(col-(inRow-1)/2)*58,y:p.y-6+row*66,top:true};}
-      const same=climbers.slice(0,i).filter(o=>o.n===c.n&&o.n<peak).length;
-      return {x:p.x+((same%3)-1)*22*(same?1:0),y:p.y-Math.floor(same/3)*20,top:false};
+      // People on the same step fan out side by side (centered on the trail) so nobody covers anyone; more than 4 wrap to a second row
+      const grp=climbers.filter(o=>o.n===c.n&&o.n<peak),j=grp.indexOf(c),k=Math.min(4,grp.length-Math.floor(j/4)*4),col=j%4,row=Math.floor(j/4);
+      return {x:p.x+(col-(k-1)/2)*38,y:p.y-row*30,top:false};
     }));
   },[sig]);
 
