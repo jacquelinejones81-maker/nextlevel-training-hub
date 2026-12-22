@@ -12175,7 +12175,14 @@ function tgAgo(iso){
   return d===1?"Yesterday":d+"d ago";
 }
 // ── Games that carry Appt Set / Appt Done onto the person's Scorecard (the two hand-logged scorecard numbers) ──
-function tgScKeyFor(act){const a=String(act||"").toLowerCase().trim();return a==="appt set"?"apptSet":a==="appt done"?"apptDone":null;}
+function tgScKeyFor(act){
+  // Matches the built-in names and common spellings an admin may have typed in a custom list (Appt Done, Appointment Completed, Appts Set...)
+  const a=String(act||"").toLowerCase().replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim();
+  if(!/\b(appt|appts|appointment|appointments)\b/.test(a)||/\btraining\b/.test(a)) return null;
+  if(/\b(done|completed|complete|held|kept|showed|shown)\b/.test(a)) return "apptDone";
+  if(/\b(set|scheduled|booked)\b/.test(a)) return "apptSet";
+  return null;
+}
 // delta +1 adds to today; -1 takes one off the day the entry was made. Returns true if the Scorecard was updated.
 function tgScBump(data,onUpdateData,uid,key,delta,atIso){
   try{
