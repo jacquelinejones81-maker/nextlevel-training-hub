@@ -12178,7 +12178,7 @@ function tgAgo(iso){
 function tgScKeyFor(act){
   // Matches the built-in names and common spellings an admin may have typed in a custom list (Appt Done, Appointment Completed, Appts Set...)
   const a=String(act||"").toLowerCase().replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim();
-  if(!/\b(appt|appts|appointment|appointments)\b/.test(a)||/\btraining\b/.test(a)) return null;
+  if(!/\b(appt|appts|appointment|appointments)\b/.test(a)) return null;
   if(/\b(done|completed|complete|held|kept|showed|shown)\b/.test(a)) return "apptDone";
   if(/\b(set|scheduled|booked)\b/.test(a)) return "apptSet";
   return null;
@@ -12243,6 +12243,10 @@ function tgSoundEngine(ctx,dest){
   S.round=t=>{S.fanfare(t);};
   S.cheer=t=>{noise(t,1.1,{v:.14,f:1600,q:.6,a:.15});[523,659,784,1047,1319].forEach((f,i)=>bell(f,t+i*.09,.16,.7));};
   S.click=t=>{tone(900,t,.05,{type:"triangle",v:.25,to:1400});};
+  S.fdding=t=>{bell(880,t,.3,.5);bell(1320,t+.12,.25,.7);noise(t+.05,.9,{v:.1,f:1800,q:.6,a:.25});};
+  S.fdbuzz=t=>{tone(110,t,.7,{type:"sawtooth",v:.3,to:90});tone(116,t,.7,{type:"square",v:.15});};
+  S.fdalert=t=>{tone(660,t,.18,{type:"square",v:.15});tone(880,t+.2,.3,{type:"square",v:.15});};
+  S.fdsteal=t=>{[523,659,784,1047,1319].forEach((f,i)=>tone(f,t+i*.11,.5,{type:"triangle",v:.28}));noise(t+.3,1.4,{v:.13,f:1800,q:.6,a:.3});};
   return S;
 }
 let tgAC=null,tgSN=null;
@@ -12643,7 +12647,7 @@ function useTgSettings(){
   return st;
 }
 const tgGameOf=(st)=>((st&&st.game)||"bingo");
-const TG_GAMES={bingo:{e:"🎯",n:"Bingo"},race:{e:"🏁",n:"Team Race"},summit:{e:"⛰️",n:"Summit Climb"},pie:{e:"🥧",n:"Team Pie"},wheel:{e:"🎡",n:"Team Wheel"},monopoly:{e:"🎩",n:"Team Monopoly"}};
+const TG_GAMES={bingo:{e:"🎯",n:"Bingo"},race:{e:"🏁",n:"Team Race"},summit:{e:"⛰️",n:"Summit Climb"},pie:{e:"🥧",n:"Team Pie"},wheel:{e:"🎡",n:"Team Wheel"},monopoly:{e:"🎩",n:"Team Monopoly"},feud:{e:"🎤",n:"Team Feud"}};
 const TG_RACE_FINISH_DEFAULT=60;
 const tgHowKey=(g,id)=>"nl_tg_how_"+g+"_"+(id||"x");
 const tgHowClosed=(g,id)=>{try{return localStorage.getItem(tgHowKey(g,id))==="1";}catch(e){return false;}};
@@ -12680,16 +12684,24 @@ function TgHowTo({game,uid,open,setOpen}){
     <>A wrong letter earns $0, but your activity is still logged in the feed. Each letter can only be called once, and everyone can see <b>who called what</b>.</>,
     <>Think you know it? Use your turn to <b>solve the puzzle</b> instead of spinning and type the phrase. Right: <b>+$2,500</b> for your team and a new puzzle starts. Wrong: <b>−$500</b> and your turn is used up.</>,
     <>The team with the <b>most game money on Sunday night wins</b>. It resets every Monday. It's game money only and has nothing to do with real production.</>,
+  ]:game==="feud"?[
+    <>Your team plays <b>another team</b> on the same survey board. We asked 100 people, and you guess the top answers. Both teams play <b>at the same time</b>.</>,
+    <>Tap what you did to <b>log an activity</b>. Every activity earns <b>one guess</b>, and you step onto the stage when you log your first one. Appt Set / Done and Training Appt Set / Done also go on your Scorecard.</>,
+    <>Type your answer and tap <b>Guess</b>. Close spellings and other ways of saying it count. A right answer flips the card and scores those points for your team.</>,
+    <>A wrong answer is a <b>strike for your whole team</b>. It doesn't matter who on your team misses. Three strikes and your team is locked out of the round.</>,
+    <>When a team strikes out, the other team gets a 🔔 and <b>one steal guess</b>. Get it right and you take <b>every remaining point</b>. Get it wrong and the round is over.</>,
+    <>The team with the most points wins the round 🏆. A new round starts when someone logs their next activity. Standings reset every Monday.</>,
+    <>Tap <b>🙂 My player</b> to choose Woman or Man and your skin tone. Your player jumps when your team scores.</>,
   ]:game==="pie"?[
     <>Every time you <b>do something that earns income</b>, tap it on <b>My pie</b>.</>,
-    <>Your pie has <b>9 wedges</b>, one for each kind: Life App, Investment, Training Appt, Mortgage, Auto, Home, LegalShield, ID Theft and Vivint.</>,
+    <>Your pie has <b>10 wedges</b>, one for each kind: Life App, Investment, Training Appt Set, Training Appt Done, Mortgage, Auto, Home, LegalShield, ID Theft and Vivint.</>,
     <>The <b>first time</b> you log a kind, its wedge fills in. Doing the same kind again earns a <b>⭐</b>, which only breaks ties.</>,
-    <>Fill all 9 wedges to <b>finish your pie</b> and join the <b>Pie Club</b> 👑.</>,
+    <>Fill all 10 wedges to <b>finish your pie</b> and join the <b>Pie Club</b> 👑.</>,
     <>Your team's score is every teammate's wedges added up. <b>The team with the most wedges wins the week</b>.</>,
     <>Only log what you <b>really did</b>. Tapped by mistake? Tap <b>Undo</b> in the activity list. The pies <b>reset every Monday</b>.</>,
   ]:game==="summit"?[
     <>Every time you <b>do something that earns income</b>, tap <b>“I did one”</b> and pick what it was.</>,
-    <>Each one is <b>1 step</b> up the mountain. Life App, Investment, Training Appt, Mortgage, Auto, Home, LegalShield, ID Theft, Vivint, Appt Set or Appt Done all count.</>,
+    <>Each one is <b>1 step</b> up the mountain. Life App, Investment, Training Appt Set, Training Appt Done, Mortgage, Auto, Home, LegalShield, ID Theft, Vivint, Appt Set or Appt Done all count.</>,
     <>You <b>appear at Base Camp when you log your first step</b>. Each admin leads a team, and your team's steps and activity show under it. Hit the <b>checkpoints</b> (Ridge, Halfway Camp, High Camp, Peak) to earn a shout-out for the team.</>,
     <>Only log what you <b>really did</b>. The team can see everything in the feed.</>,
     <>Tapped by mistake? Tap <b>Undo</b> on your own entry in the feed.</>,
@@ -12708,7 +12720,7 @@ function TgHowTo({game,uid,open,setOpen}){
   ];
   return <div style={{background:"#f0fdf4",border:"2px solid #86efac",borderRadius:14,padding:"14px 16px",marginBottom:14}}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-      <div style={{fontSize:15,fontWeight:800,color:"#166534"}}>{game==="bingo"?"How to play Bingo":game==="summit"?"How to play Summit Climb":game==="pie"?"How to play Team Pie":game==="wheel"?"How to play Team Wheel":game==="monopoly"?"How to play Team Monopoly":"How the Team Race works"}</div>
+      <div style={{fontSize:15,fontWeight:800,color:"#166534"}}>{game==="bingo"?"How to play Bingo":game==="summit"?"How to play Summit Climb":game==="pie"?"How to play Team Pie":game==="wheel"?"How to play Team Wheel":game==="monopoly"?"How to play Team Monopoly":game==="feud"?"How to play Team Feud":"How the Team Race works"}</div>
       <button onClick={()=>{tgHowSet(game,uid,true);setOpen(false);}} style={{border:"none",background:"none",fontSize:13,fontWeight:800,color:"#166534",cursor:"pointer"}}>Got it ✕</button>
     </div>
     <ol style={{margin:0,paddingLeft:20,fontSize:14,lineHeight:1.7,color:C.text}}>{steps.map((x,i)=><li key={i}>{x}</li>)}</ol>
@@ -13001,8 +13013,8 @@ function RaceGame({data,colors,finishPer,readOnly=false,canReset=false,myTeam=nu
 
 // ── SUMMIT CLIMB ── weekly. Each logged income-producing activity is one step up the mountain.
 // Self-reported (nothing is pulled from other Hub data). Stored in teamGames/summit.
-const TG_SUMMIT_ACTS=["Life App","Investment","Training Appt","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint","Appt Set","Appt Done"];
-const TG_SUMMIT_EMOJI={"Life App":"🛡️","Investment":"📈","Training Appt":"🎓","Mortgage":"🏠","Auto Insurance":"🚗","Home Insurance":"🏡","LegalShield":"⚖️","ID Theft":"🔒","Vivint":"📹","Appt Set":"📅","Appt Done":"✅"};
+const TG_SUMMIT_ACTS=["Life App","Investment","Training Appt Set","Training Appt Done","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint","Appt Set","Appt Done"];
+const TG_SUMMIT_EMOJI={"Life App":"🛡️","Investment":"📈","Training Appt":"🎓","Training Appt Set":"🎓","Training Appt Done":"🎓","Mortgage":"🏠","Auto Insurance":"🚗","Home Insurance":"🏡","LegalShield":"⚖️","ID Theft":"🔒","Vivint":"📹","Appt Set":"📅","Appt Done":"✅"};
 const TG_SUMMIT_PEAK=10;
 const tgSummitCheckpoints=(peak)=>{
   const p=Math.max(4,Math.round(peak||TG_SUMMIT_PEAK));
@@ -13064,7 +13076,8 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
   },[]);
 
   const d=doc_||{};
-  const acts=(d.activities&&d.activities.length)?(d.apptAdded?d.activities:[...d.activities,...["Appt Set","Appt Done"].filter(x=>d.activities.indexOf(x)<0)]):TG_SUMMIT_ACTS; // a saved list gets the two appointment options added once; after an admin saves the list, it is exactly theirs
+  const acts0=(d.activities&&d.activities.length)?(d.apptAdded?d.activities:[...d.activities,...["Appt Set","Appt Done"].filter(x=>d.activities.indexOf(x)<0)]):TG_SUMMIT_ACTS;
+  const acts=acts0.reduce((o,x)=>{if(x==="Training Appt"){["Training Appt Set","Training Appt Done"].forEach(y=>{if(acts0.indexOf(y)<0&&o.indexOf(y)<0) o.push(y);});}else o.push(x);return o;},[]); // an older saved list's single Training Appt becomes Set + Done // a saved list gets the two appointment options added once; after an admin saves the list, it is exactly theirs
   const peak=Math.max(4,Number(d.peak)||TG_SUMMIT_PEAK);
   const cps=tgSummitCheckpoints(peak);
   const log=(d.week===week&&d.log)||[];
@@ -13887,11 +13900,11 @@ function MonopolyGame({data,colors={},readOnly=false,me=null,onUpdateData=null,r
 
 // ── TEAM PIE ── weekly. Trivial Pursuit style: each person has a pie with a wedge for every kind of income-producing activity.
 // Logging a new kind fills its wedge; repeating a kind earns a star (tiebreaker). Self-reported. Stored in teamGames/pie.
-const TG_PIE_ACTS=["Life App","Investment","Training Appt","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint"];
-const TG_PIE_COL={"Life App":"#2563eb","Investment":"#16a34a","Training Appt":"#f59e0b","Mortgage":"#9333ea","Auto Insurance":"#e11d48","Home Insurance":"#0d9488","LegalShield":"#ea580c","ID Theft":"#475569","Vivint":"#0891b2"};
+const TG_PIE_ACTS=["Life App","Investment","Training Appt Set","Training Appt Done","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint"];
+const TG_PIE_COL={"Life App":"#2563eb","Investment":"#16a34a","Training Appt":"#f59e0b","Training Appt Set":"#f59e0b","Training Appt Done":"#d97706","Mortgage":"#9333ea","Auto Insurance":"#e11d48","Home Insurance":"#0d9488","LegalShield":"#ea580c","ID Theft":"#475569","Vivint":"#0891b2"};
 const tgPieStats=(log)=>{
   const by={};
-  (log||[]).forEach(e=>{if(TG_PIE_ACTS.indexOf(e.activity)<0) return;const k=e.ownerId||e.name;const p=by[k]=by[k]||{key:k,name:e.name,team:e.team,acts:{}};p.acts[e.activity]=(p.acts[e.activity]||0)+1;});
+  (log||[]).forEach(e0=>{const e=e0.activity==="Training Appt"?{...e0,activity:"Training Appt Set"}:e0;if(TG_PIE_ACTS.indexOf(e.activity)<0) return;const k=e.ownerId||e.name;const p=by[k]=by[k]||{key:k,name:e.name,team:e.team,acts:{}};p.acts[e.activity]=(p.acts[e.activity]||0)+1;});
   Object.values(by).forEach(p=>{p.wedges=TG_PIE_ACTS.filter(a=>p.acts[a]).length;p.stars=TG_PIE_ACTS.reduce((s,a)=>s+Math.max(0,(p.acts[a]||0)-1),0);});
   return by;
 };
@@ -14087,7 +14100,7 @@ function PieGame({session,data,readOnly=false,colors={},scSync=true,onUpdateData
 
 // ── TEAM WHEEL ── weekly. Wheel of Fortune style: tap what you did, the wheel spins, pick a letter, every copy of it earns the
 // dollar amount (game money) for your team's bank. Solve the puzzle for a bonus and the next puzzle starts. Stored in teamGames/wheel.
-const TG_WHEEL_ACTS=["Life App","Investment","Training Appt","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint","Appt Set","Appt Done"];
+const TG_WHEEL_ACTS=["Life App","Investment","Training Appt Set","Training Appt Done","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint","Appt Set","Appt Done"];
 const TG_WHEEL_SEG=[
   {t:"$300",c:"#2563eb",k:"d",a:300},{t:"$500",c:"#f8fafc",k:"d",a:500},{t:"$250",c:"#16a34a",k:"d",a:250},{t:"$700",c:"#e11d48",k:"d",a:700},
   {t:"FREE\nVOWEL",c:"#9333ea",k:"v"},{t:"$400",c:"#f59e0b",k:"d",a:400},{t:"$1,000",c:"#0891b2",k:"d",a:1000},{t:"BANK\nRUPT",c:"#111827",k:"b"},
@@ -14709,6 +14722,524 @@ class TgBoundary extends Component{
     return this.props.children;
   }
 }
+const TG_FEUD_Q=[
+["Name something people buy life insurance to protect.",[["Spouse / partner",38,["spouse","wife","husband","partner","family"]],["Kids",24,["kid","child","son","daughter"]],["House / mortgage",16,["house","home","mortgage"]],["Income",12,["income","paycheck","salary"]],["Funeral costs",10,["funeral","burial","final"]]]],
+["Name a reason people put off buying life insurance.",[["Too expensive",34,["expens","cost","price","afford","money"]],["Think they're young",24,["young","age","later","time"]],["Don't think about it",16,["forget","procrastinat","think","busy"]],["Don't trust agents",14,["trust","salesman","pushy"]],["Employer covers them",12,["work","employer","job"]]]],
+["Name something a family has to pay for when a parent passes away.",[["Funeral",36,["funeral","burial","casket"]],["Mortgage / rent",24,["mortgage","rent","house"]],["Bills",16,["bill","utilit","debt"]],["Childcare",14,["child","daycare","school"]],["Groceries",10,["food","grocer"]]]],
+["Name a question people ask before hiring a financial advisor.",[["What do you charge",32,["charge","fee","cost","price"]],["Are you licensed",22,["licens","certif","legit"]],["How long in business",18,["long","experience","years"]],["Can I get references",16,["refer","review","testim"]],["What's your strategy",12,["strateg","plan","invest"]]]],
+["Name something you'd find in a good budget.",[["Rent / mortgage",30,["rent","mortgage","house"]],["Groceries",22,["food","grocer"]],["Savings",18,["sav"]],["Utilities",16,["utilit","electric","water"]],["Entertainment",14,["fun","entertain","movie"]]]],
+["Name something people save money for.",[["Retirement",32,["retire"]],["Vacation",22,["vacation","trip","travel"]],["A house",18,["house","home"]],["College",16,["college","school","tuition"]],["Emergency fund",12,["emergenc","rainy"]]]],
+["Name a reason someone says \"I can't afford it.\"",[["Too many bills",30,["bill","debt"]],["Not enough income",26,["income","paid","salary"]],["Big expense came up",18,["expense","repair","medical"]],["Bad with money",14,["budget","spend"]],["Lost their job",12,["job","laid","fired"]]]],
+["Name something that costs more every year.",[["Groceries",30,["food","grocer"]],["Rent",22,["rent","housing","house"]],["Gas",18,["gas","fuel"]],["Insurance",16,["insur"]],["College",14,["college","tuition"]]]],
+["Name something people use to get leads or find new clients.",[["Social media",34,["social","facebook","instagram","tiktok"]],["Referrals",26,["refer","word of mouth"]],["Cold calls",16,["call","phone"]],["Networking events",14,["network","event","meet"]],["Email",10,["email"]]]],
+["Name a good reason to follow up with a prospect.",[["They asked for more info",30,["info","question","asked"]],["Missed appointment",24,["miss","no show","reschedul"]],["Life changed",18,["life","baby","married","job"]],["Haven't heard in a while",16,["while","check","touch"]],["Birthday / holiday",12,["birthday","holiday","christmas"]]]],
+["Name something that makes a first appointment go well.",[["Being on time",28,["time","punctual","early"]],["Good listening",26,["listen","question"]],["Smiling / friendly",18,["smile","friend","nice"]],["Being prepared",16,["prepar","ready"]],["Dressing well",12,["dress","outfit","clothes"]]]],
+["Name a reason an appointment gets canceled.",[["Something came up",32,["came up","emergency","busy"]],["Forgot",22,["forget"]],["Sick",18,["sick","ill"]],["Spouse not on board",16,["spouse","husband","wife"]],["Cold feet",12,["scared","nervous","afraid","feet"]]]],
+["Name something you do to prepare for a Zoom meeting.",[["Test camera / mic",28,["camera","mic","audio","test","sound"]],["Check your background",22,["background","room"]],["Open the link",18,["link","join","log"]],["Dress up",18,["dress","outfit","shirt"]],["Charge laptop",14,["charge","laptop","wifi"]]]],
+["Name a reason people love working from home.",[["No commute",36,["commut","drive","traffic"]],["Flexible schedule",24,["flexib","schedule","hours"]],["Pajamas",16,["pajama","comfy","clothes"]],["Save money",14,["money","sav","gas"]],["Be with family",10,["family","kids","pet"]]]],
+["Name something people look for in a leader.",[["Honesty",30,["honest","integr","trust"]],["Good communication",24,["communic","listen"]],["Vision",18,["vision","direction","goal"]],["Encouragement",16,["encourag","support","positiv"]],["Example",12,["example","lead"]]]],
+["Name something a new agent should do in their first week.",[["Get licensed",28,["licens","exam"]],["Make a list of contacts",26,["list","contact","name"]],["Go to training",20,["train","class","learn"]],["Set goals",14,["goal"]],["Shadow a trainer",12,["shadow","trainer","watch"]]]],
+["Name something people say when they're not interested.",[["Not right now",30,["not now","later","right now"]],["Send me info",22,["send","info","email"]],["I need to talk to my spouse",20,["spouse","husband","wife"]],["I already have it",16,["already","have"]],["No thanks",12,["no","thank"]]]],
+["Name a good habit of a top producer.",[["Daily activity",32,["daily","activity","every day","consisten"]],["Follows up",22,["follow"]],["Sets goals",18,["goal"]],["Goes to training",16,["train"]],["Positive attitude",12,["positiv","attitude"]]]],
+["Name something you track on a scorecard.",[["Calls",30,["call"]],["Contacts",24,["contact"]],["Appointments set",20,["set","appoint"]],["Appointments done",16,["done","complet","held"]],["Sales",10,["sale","apps","app"]]]],
+["Name a reason people leave a job.",[["Better pay",32,["pay","money","salary"]],["Bad boss",26,["boss","manager"]],["No growth",16,["growth","promot","advance"]],["Burnout",14,["burn","stress"]],["Moving",12,["move","relocat"]]]],
+["Name something you'd do with an extra $1,000.",[["Pay bills / debt",34,["bill","debt"]],["Save it",24,["sav"]],["Take a trip",18,["trip","vacation","travel"]],["Shop",14,["shop","clothes"]],["Invest it",10,["invest"]]]],
+["Name a reason to start your own business.",[["Be your own boss",32,["boss"]],["Make more money",26,["money","income"]],["Flexibility",18,["flexib","schedule","time"]],["Follow a passion",14,["passion","love"]],["Build something for family",10,["family","legacy"]]]],
+["Name something people do on New Year's Day.",[["Make resolutions",32,["resolution","goal"]],["Watch football",22,["football","game","parade"]],["Sleep in",18,["sleep","rest"]],["Eat black-eyed peas",16,["pea","food","eat"]],["Clean up",12,["clean"]]]],
+["Name something you do first thing in the morning.",[["Check your phone",30,["phone"]],["Drink coffee",28,["coffee"]],["Brush teeth",16,["teeth","brush"]],["Hit snooze",14,["snooze","alarm"]],["Take a shower",12,["shower"]]]],
+["Name something you bring to a potluck.",[["Dessert",28,["dessert","cake","pie","cookie","brownie"]],["Chips and dip",22,["chip","dip","salsa"]],["Salad",18,["salad"]],["Casserole",18,["casserole"]],["Drinks",14,["drink","soda","tea"]]]],
+["Name something people forget when leaving the house.",[["Phone",30,["phone"]],["Keys",28,["key"]],["Wallet",18,["wallet","purse"]],["Lunch",12,["lunch"]],["Charger",12,["charger"]]]],
+["Name something you find in a kitchen junk drawer.",[["Batteries",26,["batter"]],["Rubber bands",20,["rubber","band"]],["Takeout menus",18,["menu","takeout"]],["Tape",18,["tape"]],["Scissors",18,["scissor"]]]],
+["Name a reason people are late.",[["Traffic",36,["traffic"]],["Overslept",24,["sleep","alarm"]],["Couldn't find keys",16,["key"]],["Kids",14,["kid","child"]],["Bad directions",10,["direction","gps","lost"]]]],
+["Name something that gets lost in the dryer.",[["Socks",60,["sock"]],["Underwear",12,["underwear"]],["Pens",10,["pen"]],["Lip balm",10,["lip","chapstick"]],["Coins",8,["coin","money","change"]]]],
+["Name a place you take kids on a hot day.",[["Pool",38,["pool"]],["Splash pad",20,["splash","sprinkler"]],["Beach",18,["beach","lake"]],["Ice cream shop",14,["ice cream"]],["Movies",10,["movie","theater"]]]],
+["Name something you do at a family reunion.",[["Eat",34,["eat","food","bbq"]],["Take photos",22,["photo","picture"]],["Play games",18,["game","cornhole"]],["Share stories",14,["stor","talk","catch up"]],["Play with cousins",12,["cousin","kid"]]]],
+["Name a favorite thing to grill.",[["Burgers",32,["burger"]],["Steak",24,["steak"]],["Hot dogs",18,["hot dog"]],["Chicken",16,["chicken"]],["Ribs",10,["rib"]]]],
+["Name something you find at the beach.",[["Sand",28,["sand"]],["Shells",24,["shell"]],["Seaweed",16,["seaweed"]],["Crabs",16,["crab"]],["Umbrellas",16,["umbrella","chair"]]]],
+["Name something people eat at the movies.",[["Popcorn",48,["popcorn"]],["Candy",22,["candy"]],["Nachos",12,["nacho"]],["Soda",10,["soda","drink"]],["Hot dog",8,["hot dog","pretzel"]]]],
+["Name something kids ask for at bedtime.",[["Glass of water",30,["water"]],["Another story",24,["story","book"]],["Light on",16,["light","night light"]],["A hug",16,["hug","kiss"]],["Snack",14,["snack"]]]],
+["Name something you do when you can't sleep.",[["Watch TV",28,["tv","show","netflix"]],["Scroll phone",26,["phone","scroll"]],["Read",18,["read","book"]],["Get a snack",16,["snack","eat","food"]],["Count sheep",12,["count","sheep"]]]],
+["Name a holiday people travel for.",[["Thanksgiving",40,["thanksgiv"]],["Christmas",36,["christmas"]],["Easter",10,["easter"]],["Fourth of July",8,["july","fourth"]],["New Year's",6,["new year"]]]],
+["Name something you put on a sandwich.",[["Cheese",28,["cheese"]],["Lettuce",22,["lettuce"]],["Tomato",20,["tomato"]],["Mayo",16,["mayo"]],["Mustard",14,["mustard"]]]],
+["Name a reason someone pulls over while driving.",[["Needs gas",26,["gas","fuel"]],["Police",24,["police","cop","ticket"]],["Flat tire",20,["tire","flat"]],["Bathroom",16,["bathroom","restroom","pee"]],["Phone call",14,["phone","call","text"]]]],
+["Name a pet people have.",[["Dog",48,["dog"]],["Cat",34,["cat"]],["Fish",8,["fish"]],["Bird",6,["bird"]],["Hamster",4,["hamster"]]]],
+["Name something people bring on a road trip.",[["Snacks",32,["snack"]],["Music / playlist",22,["music","playlist","song"]],["Phone charger",18,["charger","phone"]],["Pillow",16,["pillow","blanket"]],["Drinks",12,["drink","water","soda"]]]],
+["Name something people do at a wedding.",[["Dance",32,["danc"]],["Eat cake",22,["cake","eat"]],["Cry",18,["cry","tear"]],["Take photos",16,["photo","picture"]],["Toast",12,["toast","drink"]]]],
+["Name a way people stay in shape.",[["Walk",28,["walk"]],["Gym",26,["gym","weight","lift"]],["Run",20,["run","jog"]],["Eat healthy",14,["eat","diet","healthy"]],["Yoga",12,["yoga"]]]],
+["Name a color of a rainbow.",[["Red",20,["red"]],["Blue",20,["blue"]],["Yellow",20,["yellow"]],["Green",20,["green"]],["Orange",20,["orange","purple"]]]],
+["Name something you'd see at a football game.",[["Cheerleaders",26,["cheer"]],["Touchdown",24,["touchdown","score"]],["Marching band",20,["band"]],["Mascot",16,["mascot"]],["Hot dogs",14,["hot dog","food","concession"]]]],
+["Name a reason people go to the grocery store.",[["Out of milk",30,["milk"]],["Meal prep",22,["meal","dinner","prep"]],["Snacks",18,["snack"]],["Party supplies",16,["party"]],["Toilet paper",14,["toilet","paper"]]]],
+["Name a hobby people do on weekends.",[["Watching sports",28,["sport","football","game"]],["Yard work",22,["yard","lawn","garden"]],["Shopping",20,["shop"]],["Fishing",16,["fish"]],["Reading",14,["read"]]]],
+["Name something that comes in a pair.",[["Shoes",32,["shoe"]],["Socks",26,["sock"]],["Gloves",18,["glove"]],["Earrings",14,["earring"]],["Twins",10,["twin"]]]],
+["Name something you do at a red light.",[["Check phone",34,["phone","text"]],["Change the radio",22,["radio","music"]],["Sing",16,["sing"]],["Look around",14,["look"]],["Drink coffee",14,["coffee","drink"]]]],
+["Name a reason a team might lose.",[["No practice",26,["practice"]],["Bad attitude",22,["attitude"]],["Injuries",20,["injur","hurt"]],["Poor teamwork",18,["teamwork","together"]],["Tough opponent",14,["opponent","better"]]]],
+["Name a place people keep their money.",[["Bank",40,["bank"]],["Wallet",22,["wallet"]],["Under the mattress",16,["mattress","bed"]],["Piggy bank",12,["piggy"]],["Safe",10,["safe"]]]],
+["Name a time of year people think about taxes.",[["April",44,["april"]],["January",20,["january","new year"]],["Tax season",16,["season"]],["Before the deadline",12,["deadline"]],["February",8,["february"]]]],
+["Name something people sign when buying a house.",[["Mortgage papers",36,["mortgage","loan"]],["Contract",26,["contract","agreement"]],["Closing documents",18,["clos"]],["Deed",12,["deed"]],["Disclosure",8,["disclos"]]]],
+["Name something a good insurance policy should cover.",[["Death",30,["death","die","passing"]],["Accidents",22,["accident"]],["Illness",20,["ill","sick","health","cancer"]],["Disability",16,["disab"]],["Final expenses",12,["final","funeral","burial"]]]],
+["Name something a parent worries about.",[["Kids' safety",32,["safe"]],["Money",24,["money","bill","afford"]],["Their future",18,["future"]],["Grades",14,["grade","school"]],["Health",12,["health"]]]],
+["Name a reason people refinance a home.",[["Lower rate",42,["rate","interest"]],["Lower payment",24,["payment"]],["Pay off sooner",14,["sooner","faster","term"]],["Cash out",12,["cash"]],["Consolidate debt",8,["debt"]]]],
+["Name something you check before buying a car.",[["Price",30,["price","cost"]],["Mileage",24,["mile"]],["Test drive",18,["drive"]],["Carfax / history",16,["carfax","history","report"]],["Safety rating",12,["safe","rating"]]]],
+["Name a form of ID.",[["Driver's license",48,["driver","license"]],["Passport",24,["passport"]],["Social Security card",12,["social","ssn"]],["Birth certificate",10,["birth"]],["Student ID",6,["student"]]]],
+["Name a benefit people want from an employer.",[["Health insurance",34,["health","insur"]],["Paid time off",26,["vacation","time off","pto","paid"]],["Retirement match",18,["retire","401"]],["Flexible hours",12,["flexib"]],["Bonuses",10,["bonus"]]]],
+["Name something you do to relax.",[["Watch TV",28,["tv","show","movie"]],["Take a bath",20,["bath"]],["Read",18,["read"]],["Take a walk",18,["walk"]],["Listen to music",16,["music"]]]],
+["Name something you'd tell a friend who's nervous before an interview.",[["Be yourself",30,["yourself"]],["Take a deep breath",24,["breath","calm","relax"]],["Be prepared",20,["prepar"]],["Smile",14,["smile"]],["You've got this",12,["got this","confid"]]]],
+["Name a question you ask in an interview.",[["Why do you want this job",28,["why"]],["Tell me about yourself",26,["about yourself","yourself"]],["What are your strengths",20,["strength"]],["Where do you see yourself in 5 years",16,["five","5 years","years"]],["Any questions for us",10,["question"]]]],
+["Name something that makes someone a great recruiter.",[["Good listener",28,["listen"]],["Positive",22,["positiv","energy"]],["Honest",20,["honest"]],["Connector",16,["network","people","connect"]],["Follows through",14,["follow"]]]],
+["Name something you do on your first day at a new job.",[["Meet people",30,["meet","intro"]],["Fill out paperwork",24,["paper","form"]],["Get a tour",18,["tour"]],["Get lost",16,["lost"]],["Nod and smile",12,["smile","nod"]]]],
+["Name something people do to stay motivated.",[["Set goals",30,["goal"]],["Listen to music",20,["music"]],["Exercise",18,["exercise","gym","workout"]],["Vision board",16,["vision"]],["Talk to a friend",16,["friend","mentor"]]]],
+["Name a reason people attend a training.",[["Learn something new",34,["learn"]],["Get better at their job",24,["better","improve","skill"]],["Meet people",18,["meet","network"]],["Required",14,["require","mandatory","boss"]],["Free food",10,["food","lunch"]]]],
+["Name a sign someone is a hard worker.",[["Shows up early",28,["early","first","on time"]],["Never complains",22,["complain"]],["Finishes the job",20,["finish","done","complet"]],["Stays late",16,["late"]],["Asks for more",14,["more","extra"]]]],
+["Name something every salesperson needs.",[["Confidence",28,["confiden"]],["A phone",22,["phone"]],["Good attitude",18,["attitude","positiv"]],["Thick skin",16,["skin","rejection"]],["A list",16,["list","leads","contact"]]]],
+["Name a reason people say yes.",[["They trust you",34,["trust"]],["It makes sense",22,["sense","value","logic"]],["They need it",20,["need"]],["Good price",14,["price","afford","cost"]],["Friend recommended",10,["friend","refer"]]]],
+["Name something to do when you hear \"no\".",[["Ask why",28,["why"]],["Move on to the next",26,["next","move on"]],["Stay positive",20,["positiv","smile"]],["Follow up later",14,["later","follow"]],["Take a breath",12,["breath"]]]],
+["Name something you say when someone does a great job.",[["Good job",36,["good job"]],["Thank you",24,["thank"]],["Awesome",16,["awesome","great"]],["Way to go",14,["way to go"]],["I'm proud of you",10,["proud"]]]],
+["Name something people celebrate.",[["Birthdays",34,["birthday"]],["Weddings",22,["wedding"]],["Graduations",18,["graduat"]],["Promotions",14,["promot"]],["Anniversaries",12,["anniversar"]]]],
+["Name a reason people use a calendar.",[["Appointments",34,["appoint","meeting"]],["Birthdays",22,["birthday"]],["Deadlines",18,["deadline"]],["Reminders",14,["remind"]],["Plan a trip",12,["trip","vacation"]]]],
+["Name something people text each other.",[["Emoji",26,["emoji"]],["\"On my way\"",22,["way","omw"]],["Photos",18,["photo","picture"]],["Good morning",18,["morning"]],["Memes",16,["meme","funny"]]]],
+["Name something on a to-do list.",[["Laundry",28,["laundry"]],["Groceries",24,["grocer","shop"]],["Call someone",18,["call"]],["Clean the house",16,["clean"]],["Pay bills",14,["bill"]]]],
+["Name a reason to hold a team meeting.",[["Share updates",30,["update","news"]],["Set goals",24,["goal"]],["Train",18,["train"]],["Celebrate wins",16,["celebrat","win"]],["Solve a problem",12,["problem"]]]],
+["Name something people do while waiting in line.",[["Look at their phone",46,["phone"]],["Chat",20,["chat","talk"]],["Sigh",14,["sigh","complain"]],["People-watch",12,["watch","look"]],["Tap their foot",8,["foot","tap"]]]],
+["Name something you do before a big presentation.",[["Practice",34,["practic","rehears"]],["Take a deep breath",22,["breath"]],["Drink water",16,["water"]],["Check slides",16,["slide","notes"]],["Get nervous",12,["nervous"]]]],
+["Name something people keep in their car.",[["Phone charger",26,["charger"]],["Umbrella",20,["umbrella"]],["Napkins",18,["napkin","tissue"]],["Jumper cables",18,["jumper","cable"]],["Spare tire",18,["tire"]]]],
+["Name something that makes you smile.",[["Kids",28,["kid","child","baby"]],["Puppies",24,["puppy","dog","pet"]],["Good news",18,["news"]],["Friends",16,["friend"]],["A compliment",14,["compliment"]]]],
+["Name a good side hustle.",[["Rideshare driving",28,["uber","lyft","driv"]],["Selling online",24,["sell","ebay","online"]],["Pet sitting",18,["pet","dog"]],["Freelancing",16,["freelanc"]],["Tutoring",14,["tutor"]]]],
+["Name something you'd buy at a gas station.",[["Gas",34,["gas","fuel"]],["Snacks",24,["snack","chip"]],["Coffee",16,["coffee"]],["Drinks",14,["drink","soda"]],["Lottery ticket",12,["lottery"]]]],
+["Name something you do on a snow day.",[["Make a snowman",30,["snowman"]],["Drink hot chocolate",24,["chocolate","cocoa"]],["Sled",20,["sled"]],["Stay in bed",14,["bed","sleep"]],["Watch movies",12,["movie"]]]],
+["Name something people worry about when retiring.",[["Running out of money",38,["money","run out","afford"]],["Health care costs",26,["health","medical"]],["Boredom",14,["bored"]],["Inflation",12,["inflat"]],["Outliving savings",10,["outliv","live too long"]]]],
+["Name something people say about money.",[["Money doesn't grow on trees",28,["tree"]],["Save for a rainy day",24,["rainy","save"]],["Time is money",20,["time"]],["Money talks",16,["talks"]],["Cash is king",12,["cash","king"]]]],
+["Name something that's cheaper to buy when you're young.",[["Insurance",36,["insur"]],["Houses",20,["house","home"]],["Gym membership",16,["gym"]],["Cars",16,["car"]],["Cell phone plan",12,["phone"]]]],
+["Name a reason someone doesn't have a will.",[["Never got around to it",34,["around","procrastin","forget","time"]],["Too expensive",22,["expens","cost"]],["Don't want to think about death",20,["death","think","morbid"]],["Don't have much",14,["much","assets","little"]],["Don't know how",10,["know","how"]]]],
+["Name something people leave behind.",[["Money",28,["money","inherit"]],["House",24,["house","home"]],["Memories",20,["memor"]],["Family",16,["family","kid"]],["Debt",12,["debt"]]]],
+["Name a question a client asks about life insurance.",[["How much does it cost",34,["cost","much","price"]],["How much do I need",26,["need","coverage"]],["What does it cover",16,["cover"]],["Is it worth it",14,["worth"]],["Can I cancel",10,["cancel"]]]],
+["Name something a family would do with a life insurance payout.",[["Pay off the house",32,["house","mortgage"]],["Pay funeral costs",22,["funeral"]],["Pay for college",20,["college","school"]],["Replace income",16,["income","bills"]],["Pay off debt",10,["debt"]]]],
+["Name a reason people refer a friend.",[["They had a great experience",36,["great","experience","good"]],["They want to help",24,["help"]],["They trust you",18,["trust"]],["It's easy",12,["easy"]],["Rewards",10,["reward","gift","bonus"]]]],
+["Name something people do when they get a raise.",[["Celebrate",30,["celebrat"]],["Pay off debt",22,["debt"]],["Save",20,["sav"]],["Treat themselves",16,["treat","shop"]],["Tell their family",12,["tell","family"]]]],
+["Name something people do when they get good news.",[["Tell someone",30,["tell","call","text","share"]],["Celebrate",24,["celebrat","party"]],["Smile",18,["smile"]],["Cry happy tears",16,["cry","tear"]],["Jump up and down",12,["jump","dance","scream"]]]],
+["Name a way to save money on groceries.",[["Use coupons",34,["coupon"]],["Buy generic",22,["generic","store brand"]],["Meal plan",18,["meal","plan"]],["Shop sales",16,["sale"]],["Buy in bulk",10,["bulk"]]]],
+["Name something a team does together.",[["Eat",28,["eat","lunch","dinner","food"]],["Train",22,["train","learn"]],["Celebrate wins",20,["celebrat","win"]],["Set goals",16,["goal"]],["Volunteer",14,["volunteer","serve"]]]],
+["Name a reason people read reviews before buying.",[["Check quality",32,["quality"]],["Avoid scams",24,["scam","fake","rip"]],["See what others think",20,["other","think","opinion"]],["Compare prices",14,["price","compar"]],["Find problems",10,["problem","issue","complain"]]]],
+["Name something you carry in your wallet.",[["Cash",28,["cash","money"]],["Credit card",26,["card","credit"]],["Driver's license",22,["license"]],["Insurance card",12,["insur"]],["Photos",12,["photo","picture"]]]],
+["Name a reason to say thank you to a client.",[["They gave you their time",30,["time"]],["They trusted you",26,["trust"]],["They referred someone",20,["refer"]],["They said yes",14,["yes","bought","sign"]],["It's polite",10,["polite","manners","nice"]]]],
+["Name something to do after a team member hits a goal.",[["Celebrate",36,["celebrat"]],["Give recognition",24,["recogni","shout"]],["Take a photo",16,["photo","picture"]],["Give a gift",14,["gift","prize","reward"]],["Set a new goal",10,["goal"]]]],
+["Name a place people go to get advice.",[["Parents",30,["parent","mom","dad"]],["Friends",24,["friend"]],["Google",18,["google","internet","online"]],["A mentor",16,["mentor","coach"]],["Church",12,["church","pastor"]]]]
+];
+// ── TEAM FEUD: two teams per match play the same survey board at the same time. Each logged activity earns one guess. ──
+const TG_FEUD_ACTS=["Life App","Investment","Training Appt Set","Training Appt Done","Mortgage","Auto Insurance","Home Insurance","LegalShield","ID Theft","Vivint","Appt Set","Appt Done"];
+const TG_FEUD_BANK=TG_FEUD_Q.map(([q,as])=>({q,ans:as.map(([a,p,k])=>({a,p,k}))}));
+const tgFdNorm=(x)=>String(x||"").toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+function tgFdLev(a,b){
+  const m=[];for(let i=0;i<=a.length;i++) m[i]=[i];for(let j=0;j<=b.length;j++) m[0][j]=j;
+  for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++) m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return m[a.length][b.length];
+}
+// Close guesses count: the answer's key words anywhere in the guess, plus small typos on longer words (so "wife" is not "wifi")
+function tgFdMatch(guess,ans){
+  const g=tgFdNorm(guess);if(!g) return false;
+  if(tgFdNorm(ans.a)===g) return true;
+  const toks=g.split(" ");
+  return (ans.k||[]).some(k0=>{
+    const k=tgFdNorm(k0);if(!k) return false;
+    if(g.indexOf(k)>=0) return true;
+    if(k.indexOf(" ")<0&&k.length>=6) return toks.some(t=>t.length>=5&&tgFdLev(t,k)<=(k.length>=9?2:1));
+    return false;
+  });
+}
+const tgFdGetQ=(cur,i)=>i<TG_FEUD_BANK.length?TG_FEUD_BANK[i]:((cur.custom||[])[i-TG_FEUD_BANK.length]||TG_FEUD_BANK[0]);
+function tgFdPickQ(cur){
+  const total=TG_FEUD_BANK.length+((cur.custom||[]).length);
+  let used=(cur.used||[]).filter(i=>i<total);
+  if(used.length>=total) used=[];
+  const free=[];for(let i=0;i<total;i++) if(used.indexOf(i)<0) free.push(i);
+  const q=free[Math.floor(Math.random()*free.length)];
+  return {q,used:[...used,q]};
+}
+// A new round for a match: fresh board, everyone at 0 strikes
+function tgFdRound(cur,m){
+  const pk=tgFdPickQ(cur),bk=tgFdGetQ(cur,pk.q),z=()=>{const o={};m.teams.forEach(t=>{o[t]=0;});return o;};
+  return {m:{...m,q:pk.q,open:bk.ans.map(()=>null),s:z(),p:z(),phase:"play",stealer:null,round:(m.round||0)+1},used:pk.used};
+}
+// The round ends: most points wins it. Returns the match plus updated season standings.
+function tgFdFinish(cur,m,iso){
+  const ts=m.teams,top=Math.max(0,...ts.map(t=>m.p[t]||0));
+  const winners=ts.filter(t=>top>0&&(m.p[t]||0)===top);
+  const st={...(cur.st||{})};
+  ts.forEach(t=>{const o=st[t]||{w:0,p:0};st[t]={w:o.w+((winners.length===1&&winners[0]===t)?1:0),p:o.p+(m.p[t]||0)};});
+  return {m:{...m,phase:"over",stealer:null,last:{q:m.q,winner:winners.length===1?winners[0]:null,p:{...m.p},at:iso}},st};
+}
+function tgFdEmoji(av,up){
+  const base=up?0x1F64B:0x1F9CD;
+  if(!av||(av.g!=="m"&&av.g!=="f")) return String.fromCodePoint(base);
+  const parts=[base];const tone=Number(av.t)||0;if(tone) parts.push(tone);parts.push(0x200D,av.g==="m"?0x2642:0x2640,0xFE0F);
+  try{return String.fromCodePoint(...parts);}catch(e){return String.fromCodePoint(base);}
+}
+
+function FeudGame({session,data,readOnly=false,colors={},scSync=true,onUpdateData=null}){
+  const me=session&&session.id;
+  const isAdmin=!!(session&&(session.role==="admin"||session.role==="superadmin"));
+  const myName=tgShortName(session&&session.name);
+  const myTeam=tgMyTeam(session,data);
+  const admins=(data&&data.admins)||[];
+  const week=getWeekStart();
+  const [doc_,setDoc_]=useState(null);
+  const [loadErr,setLoadErr]=useState(false);
+  const [saveStatus,setSaveStatus]=useState(null);
+  const [msg,setMsg]=useState(null);
+  const [guess,setGuess]=useState("");
+  const [mood,setMood]=useState({});
+  const [pop,setPop]=useState("");
+  const [xf,setXf]=useState(false);
+  const [pickOpen,setPickOpen]=useState(false);
+  const [pickG,setPickG]=useState("f");
+  const [pickT,setPickT]=useState(0x1F3FF);
+  const [showAdmin,setShowAdmin]=useState(false);
+  const [newQ,setNewQ]=useState("");
+  const [adminMsg,setAdminMsg]=useState("");
+  const [wide,setWide]=useState(typeof window!=="undefined"?window.innerWidth>=760:true);
+  const canvasRef=useRef(null);
+  const teamsRef=useRef(null);
+  const seenRef=useRef(undefined);
+  const busyRef=useRef(false);
+  const savedTimer=useRef(null);
+  const popTimer=useRef(null);
+  const moodTimers=useRef({});
+  const ref=doc(db,"teamGames","feud");
+  useEffect(()=>{const f=()=>setWide(window.innerWidth>=760);window.addEventListener("resize",f);return ()=>window.removeEventListener("resize",f);},[]);
+  useEffect(()=>{
+    const unsub=onSnapshot(ref,snap=>{setDoc_(snap.exists()?snap.data():{});setLoadErr(false);},err=>{console.warn("Feud load failed:",err);setLoadErr(true);setDoc_(d=>d||{});});
+    return ()=>{unsub();clearTimeout(savedTimer.current);clearTimeout(popTimer.current);Object.values(moodTimers.current).forEach(clearTimeout);};
+  },[]);
+  const d=doc_||{};
+  const fresh=d.week===week;
+  const mm=(fresh&&d.m)||{};
+  const pl=(fresh&&d.pl)||{};
+  const cr=(fresh&&d.cr)||{};
+  const st=(fresh&&d.st)||{};
+  const av=d.av||{};
+  const myMid=myTeam?Object.keys(mm).find(k=>mm[k].teams.indexOf(myTeam)>=0)||null:null;
+  const viewMid=myMid||null;
+  const m=viewMid?mm[viewMid]:null;
+  const canLog=!readOnly&&!!me&&!!myTeam;
+  const tcol=(t)=>(!t||t==="__other")?"#6b7280":tgTeamColor(admins,colors,t);
+  const teamName=(t)=>{const a=admins.find(x=>x.id===t);return a?tgShortName(a.name).split(" ")[0]+"'s team":"A team";};
+  const bank=m?tgFdGetQ(d,m.q):null;
+  const writeRetry=async(fn)=>{
+    setSaveStatus("saving");
+    const ok=()=>{setSaveStatus("saved");clearTimeout(savedTimer.current);savedTimer.current=setTimeout(()=>setSaveStatus(s=>s==="saved"?null:s),2000);};
+    try{await fn();ok();return true;}catch(e1){await new Promise(r=>setTimeout(r,1200));try{await fn();ok();return true;}catch(e2){console.warn("Feud save failed",e2);setSaveStatus("failed");return false;}}
+  };
+  // Read-modify-write; a new Monday archives last week's standings and clears the stage (player looks and the question bank are kept)
+  const runTx=(fn)=>writeRetry(()=>runTransaction(db,async(tx)=>{
+    const snap=await tx.get(ref);
+    let cur=snap.exists()?snap.data():{};
+    if(cur.week!==week){
+      const hist=(cur.history||[]).slice();
+      if(cur.week&&cur.st&&Object.keys(cur.st).length) hist.unshift({week:cur.week,st:cur.st});
+      cur={...cur,week,m:{},pl:{},cr:{},st:{},history:hist.slice(0,12)};
+    }
+    const next=fn(cur);
+    if(!next) return;
+    tx.set(ref,next);
+  }));
+  const mkId=()=>Date.now()+"-"+Math.random().toString(36).slice(2,7);
+  const addLog=(mx,text,team)=>({...mx,log:[...(mx.log||[]),{id:mkId(),t:team,k:text,at:new Date().toISOString()}].slice(-40)});
+
+  // Logging an activity puts you on the stage and earns ONE guess
+  const logAct=async(act)=>{
+    if(!canLog||busyRef.current) return;
+    busyRef.current=true;setMsg(null);
+    let ok=false,locked=false,first=false;
+    await runTx(cur=>{
+      ok=false;
+      const team=myTeam;if(!team) return null;
+      const iso=new Date().toISOString();
+      let ms={...(cur.m||{})},mid=Object.keys(ms).find(k=>ms[k].teams.indexOf(team)>=0),used=cur.used;
+      if(!mid){
+        // join a match that is waiting for an opponent, or start a new one
+        mid=Object.keys(ms).find(k=>ms[k].teams.length===1);
+        if(mid){const o=ms[mid];ms[mid]={...o,teams:[...o.teams,team],s:{...o.s,[team]:0},p:{...o.p,[team]:0}};}
+        else{mid="m"+(Object.keys(ms).length+1);const r=tgFdRound({...cur,used},{teams:[team],round:0,log:[]});ms[mid]=r.m;used=r.used;}
+      }
+      let mx=ms[mid];
+      if(mx.phase==="over"){const r=tgFdRound({...cur,used},mx);mx=r.m;used=r.used;}
+      locked=(mx.phase==="play"&&(mx.s[team]||0)>=3)||(mx.phase==="steal"&&mx.stealer!==team);
+      const pls={...(cur.pl||{})};first=!pls[me];
+      pls[me]={n:myName,t:team,at:(pls[me]&&pls[me].at)||iso};
+      const crs={...(cur.cr||{})};if(!locked) crs[me]=act;
+      mx=addLog(mx,myName+" logged "+act+(first?" and stepped on stage":"")+(locked?" (team is locked out, no guess)":""),team);
+      ms[mid]=mx;ok=true;
+      return {...cur,m:ms,pl:pls,cr:crs,used};
+    });
+    busyRef.current=false;
+    if(ok){
+      const k=tgScKeyFor(act);
+      if(scSync&&k&&onUpdateData&&!readOnly) tgScBump(data,onUpdateData,me,k,1);
+      tgPlay("click");
+      setMsg(locked?{t:"Activity logged. Your team is locked out this round, so no guess.",c:"#92400e"}:{t:(first?"🎉 You're on the stage! ":"")+"You earned a guess. Type your answer below.",c:"#15803d"});
+      if(first&&!av[me]) setPickOpen(true);
+    }
+  };
+
+  const doGuess=async()=>{
+    const text=guess.trim();
+    if(!canLog||!m||!text||busyRef.current||!cr[me]) return;
+    const phaseNow=m.phase,teamNow=myTeam;
+    const okPlay=phaseNow==="play"&&(m.s[teamNow]||0)<3,okSteal=phaseNow==="steal"&&m.stealer===teamNow;
+    if(!okPlay&&!okSteal) return;
+    const q=tgFdGetQ(d,m.q);
+    let idx=-1,dup=-1;
+    q.ans.forEach((a,i)=>{if(tgFdMatch(text,a)){if(m.open[i]) {if(dup<0) dup=i;} else if(idx<0) idx=i;}});
+    if(idx<0&&dup>=0){setMsg({t:"“"+q.ans[dup].a+"” is already on the board. Try another answer!",c:"#92400e"});return;}
+    busyRef.current=true;setGuess("");setMsg(null);
+    if(teamsRef.current&&teamsRef.current.scrollIntoView) teamsRef.current.scrollIntoView({behavior:"smooth",block:"start"});
+    let res=null;
+    await runTx(cur=>{
+      res=null;
+      const mx0=cur.m&&cur.m[viewMid];if(!mx0||!(cur.cr&&cur.cr[me])) return null;
+      const bk=tgFdGetQ(cur,mx0.q),iso=new Date().toISOString(),team=teamNow;
+      const stealing=mx0.phase==="steal"&&mx0.stealer===team,playing=mx0.phase==="play"&&(mx0.s[team]||0)<3;
+      if(!stealing&&!playing) return null;
+      if(idx>=0&&mx0.q!==m.q) return null; // the round changed while you were typing
+      const crs={...cur.cr};delete crs[me];
+      let mx={...mx0,open:mx0.open.slice(),s:{...mx0.s},p:{...mx0.p}},st2=cur.st;
+      const ev=(kind,text2,t2)=>({id:mkId(),kind,team:t2||team,text:text2,at:iso});
+      if(idx>=0&&mx.open[idx]) return null; // someone just found it
+      if(stealing){
+        if(idx>=0){
+          const rest=bk.ans.reduce((t,a,i)=>t+(mx.open[i]?0:a.p),0);
+          bk.ans.forEach((a,i)=>{if(!mx.open[i]) mx.open[i]=team;});
+          mx.p[team]=(mx.p[team]||0)+rest;res="steal";
+          mx.ev=ev("steal","🎉 STEAL! +"+rest);mx=addLog(mx,myName+" STOLE it with “"+text+"” for +"+rest+" (all the remaining points)",team);
+        }else{
+          res="stealfail";mx.ev=ev("stealfail","Steal failed");mx=addLog(mx,myName+" tried to steal with “"+text+"”: wrong. Round over.",team);
+        }
+        const f=tgFdFinish(cur,mx,iso);mx=f.m;st2=f.st;
+      }else if(idx>=0){
+        mx.open[idx]=team;mx.p[team]=(mx.p[team]||0)+bk.ans[idx].p;res="right";
+        mx.ev=ev("right","✅ "+bk.ans[idx].a+" +"+bk.ans[idx].p);mx=addLog(mx,myName+" guessed “"+text+"” → #"+(idx+1)+" "+bk.ans[idx].a+" +"+bk.ans[idx].p,team);
+        if(mx.open.every(x=>x)){const f=tgFdFinish(cur,mx,iso);mx=f.m;st2=f.st;}
+      }else{
+        mx.s[team]=(mx.s[team]||0)+1;res="strike";
+        mx.ev=ev("strike","Strike "+mx.s[team]);mx=addLog(mx,myName+" guessed “"+text+"” ✕ strike "+mx.s[team]+" for the team",team);
+        if(mx.s[team]>=3){
+          const other=mx.teams.find(t=>t!==team&&(mx.s[t]||0)<3);
+          if(other){mx.phase="steal";mx.stealer=other;res="alert";mx.ev=ev("alert","🔔 "+teamName(other)+" can STEAL!",other);mx=addLog(mx,teamName(team)+" struck out. "+teamName(other)+" gets one steal guess!",other);}
+          else{const f=tgFdFinish(cur,mx,iso);mx=f.m;st2=f.st;}
+        }
+      }
+      return {...cur,m:{...cur.m,[viewMid]:mx},cr:crs,st:st2};
+    });
+    busyRef.current=false;
+    if(res==="right") setMsg({t:"✅ Survey says… it's on the board!",c:"#15803d"});
+    else if(res==="steal") setMsg({t:"🎉 STEAL! You took every remaining point!",c:"#15803d"});
+    else if(res==="stealfail") setMsg({t:"✕ The steal missed. Round over.",c:"#b91c1c"});
+    else if(res==="strike"||res==="alert") setMsg({t:"✕ Not on the board. That's a strike for your whole team.",c:"#b91c1c"});
+  };
+
+  // Effects for everyone watching the match: sounds, jumping players, confetti
+  const ev=m&&m.ev,evId=ev?ev.id:null;
+  const cheer=(t,big)=>{setMood(o=>({...o,[t]:"cheer"}));clearTimeout(moodTimers.current[t]);moodTimers.current[t]=setTimeout(()=>setMood(o=>{const n={...o};delete n[t];return n;}),big?2400:1600);};
+  const sad=(t)=>{setMood(o=>({...o,[t]:"sad"}));clearTimeout(moodTimers.current[t]);moodTimers.current[t]=setTimeout(()=>setMood(o=>{const n={...o};delete n[t];return n;}),1000);};
+  useEffect(()=>{
+    if(doc_===null) return;
+    if(seenRef.current===undefined){seenRef.current=evId;return;}
+    if(evId===seenRef.current) return;
+    seenRef.current=evId;
+    if(!ev) return;
+    const other=m&&m.teams.find(t=>t!==ev.team);
+    const showPop=(t)=>{setPop(t);clearTimeout(popTimer.current);popTimer.current=setTimeout(()=>setPop(""),1700);};
+    if(ev.kind==="right"){tgPlay("fdding");cheer(ev.team);tgFireConfetti(canvasRef.current,false);showPop(ev.text);}
+    else if(ev.kind==="steal"){tgPlay("fdsteal");cheer(ev.team,true);if(other) sad(other);tgFireConfetti(canvasRef.current,true);showPop(ev.text);}
+    else if(ev.kind==="strike"){tgPlay("fdbuzz");sad(ev.team);setXf(true);setTimeout(()=>setXf(false),650);}
+    else if(ev.kind==="alert"){tgPlay("fdbuzz");if(other) sad(other);setTimeout(()=>{tgPlay("fdalert");showPop(ev.text);},700);}
+    else if(ev.kind==="stealfail"){tgPlay("fdbuzz");sad(ev.team);if(other) cheer(other);setXf(true);setTimeout(()=>setXf(false),650);}
+  },[evId,doc_===null]);
+
+  const saveAvatar=async()=>{
+    if(!me||readOnly) return;
+    await runTx(cur=>({...cur,av:{...(cur.av||{}),[me]:{g:pickG,t:pickT}}}));
+    setPickOpen(false);tgPlay("click");
+  };
+  const openPicker=()=>{const c=av[me];if(c){setPickG(c.g==="m"?"m":"f");setPickT(Number(c.t)||0);}setPickOpen(true);};
+  const addQuestion=async()=>{
+    if(!isAdmin) return;
+    const lines=newQ.split("\n").map(x=>x.trim()).filter(Boolean);
+    const q=lines[0],ans=[];
+    lines.slice(1).forEach(l=>{const p=l.split("|").map(x=>x.trim());const pts=Math.round(Number(p[1]));if(p[0]&&pts>0) ans.push({a:p[0].slice(0,40),p:Math.min(99,pts),k:(p[2]||"").split(",").map(x=>x.trim()).filter(Boolean).concat([p[0]])});});
+    if(!q||q.length<8||ans.length<3){setAdminMsg("⚠️ Put the question on the first line, then at least 3 answers, one per line like:  Answer | points | also accept words");return;}
+    const ok=await runTx(cur=>({...cur,custom:[...(cur.custom||[]),{q:q.slice(0,140),ans:ans.slice(0,8)}].slice(0,300)}));
+    if(ok){setNewQ("");setAdminMsg("✓ Added. It will come up in a future round.");}else setAdminMsg("⚠️ Didn't save. Try again.");
+  };
+
+  const card={background:"white",border:`1px solid ${C.border}`,borderRadius:16,padding:dv(14,18),marginBottom:14};
+  if(doc_===null) return <div style={{...card,textAlign:"center",color:C.textMid,fontSize:14}}>Loading Team Feud...</div>;
+
+  const teamsM=m?m.teams:(myTeam?[myTeam]:[]);
+  const phase=m?m.phase:"play";
+  const myS=m?(m.s[myTeam]||0):0;
+  const canGuess=canLog&&!!m&&!!cr[me]&&((phase==="play"&&myS<3)||(phase==="steal"&&m.stealer===myTeam));
+  const playersOf=(t)=>Object.keys(pl).filter(u=>pl[u].t===t).sort((a,b)=>String(pl[a].at).localeCompare(String(pl[b].at))).map(u=>({id:u,...pl[u]}));
+  const SIDE=5,CAP=16;
+  const person=(p,t)=>{const c=mood[t];return <div key={p.id} className={"fdpp"+(c==="cheer"?" fdc":c==="sad"?" fds":"")} title={p.n}><span className="fde">{tgFdEmoji(av[p.id],c==="cheer")}</span><span className="fdn">{String(p.n).split(" ")[0]}</span></div>;};
+  const sideOf=(t,left)=>{
+    if(!t) return <div className="fdside"><div className="fdtn" style={{background:"#475569"}}>Open spot</div><div className="fdempty">Waiting for a team…</div><div className="fdpod" style={{background:"#475569"}}/></div>;
+    const ps=playersOf(t);
+    return <div className="fdside"><div className="fdtn" style={{background:tcol(t)}}>{teamName(t).replace("'s team","")} · {ps.length}</div>
+      {ps.length===0?<div className="fdempty">Waiting for players…</div>:ps.slice(0,SIDE).map(p=>person(p,t))}
+      <div className="fdpod" style={{background:tcol(t)}}/></div>;
+  };
+  const crowdOf=(t)=>{const ps=t?playersOf(t).slice(SIDE):[];return <div className="fdcr">{ps.slice(0,CAP).map(p=>person(p,t))}{ps.length>CAP&&<span className="fdmore">+{ps.length-CAP} more</span>}</div>;};
+  const hasCrowd=teamsM.some(t=>playersOf(t).length>SIDE);
+  const lastOver=m&&m.phase==="over"&&m.last;
+  const banner=!m?null:phase==="steal"&&m.stealer===myTeam?{c:"#14532d",b:"#22c55e",t:"#bbf7d0",x:"🔔 "+teamName(m.teams.find(t=>t!==myTeam))+" struck out! You get ONE steal guess. Get it right and you win every remaining point."}
+    :phase==="steal"&&m.teams.indexOf(myTeam)>=0?{c:"#450a0a",b:"#ef4444",t:"#fecaca",x:"✕✕✕ Your team struck out. "+teamName(m.stealer)+" gets one steal guess."}
+    :phase==="steal"?{c:"#1e293b",b:"#fbbf24",t:"#fde68a",x:"🔔 "+teamName(m.stealer)+" gets a steal guess."}
+    :lastOver?{c:"#1e293b",b:"#fbbf24",t:"#fde68a",x:"🏁 Round over! "+(lastOver.winner?teamName(lastOver.winner)+" wins the round.":"It's a tie round.")+" The next round starts when someone logs an activity."}
+    :null;
+  const matchRows=Object.keys(mm).map(k=>({id:k,...mm[k]}));
+  const standRows=Object.keys(st).map(t=>({id:t,w:st[t].w||0,p:st[t].p||0})).sort((a,b)=>b.w-a.w||b.p-a.p);
+  const totalQ=TG_FEUD_BANK.length+((d.custom||[]).length);
+  const logs=m?(m.log||[]).slice().reverse().slice(0,30):[];
+
+  return <div>
+    <style>{`
+.fdstage{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:4px;align-items:end;background:radial-gradient(ellipse at 50% 0,#1e3a8a 0,#0a1633 75%);border-radius:16px 16px ${hasCrowd?"0 0":"16px 16px"};padding:8px 4px 0;border:2px solid #1e293b;position:relative;overflow:hidden}
+.fdbd{background:#0a2a6b;border:3px solid #fbbf24;border-radius:14px;padding:5px;display:grid;gap:4px;margin-bottom:30px;align-self:center}
+.fdrow{height:38px;perspective:600px}
+.fdcard{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .6s}
+.fdrow.fdo .fdcard{transform:rotateX(180deg)}
+.fdf,.fdb{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:8px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;font-weight:900}
+.fdf{background:linear-gradient(#1e40af,#1e3a8a);border:2px solid #60a5fa;justify-content:center;font-size:17px;color:#fde68a}
+.fdb{background:linear-gradient(#fde68a,#f59e0b);color:#1f2937;transform:rotateX(180deg);font-size:11px;text-transform:uppercase;gap:4px}
+.fdb span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fdb i{font-style:normal;background:#1f2937;color:#fde68a;border-radius:6px;padding:1px 6px;font-size:12px}
+.fddot{width:12px;height:12px;border-radius:50%;border:2px solid #1f2937;flex:none}
+.fdside{display:flex;flex-direction:column;gap:5px;align-items:center}
+.fdpp{text-align:center;line-height:1}.fde{font-size:30px;display:block}.fdn{font-size:9px;font-weight:800;color:#cbd5e1;display:block;margin-top:1px;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fdpp.fdc .fde{animation:fdjump .45s ease-in-out 4}.fdpp.fds .fde{animation:fdslump .9s ease-in-out 1}
+@keyframes fdjump{0%,100%{transform:translateY(0)}50%{transform:translateY(-18px) scale(1.12)}}
+@keyframes fdslump{0%{transform:rotate(0)}30%{transform:rotate(-18deg) translateY(2px)}60%{transform:rotate(12deg)}100%{transform:rotate(0)}}
+@keyframes fdenter{0%{transform:translateY(-40px) scale(.4);opacity:0}60%{transform:translateY(4px) scale(1.15);opacity:1}100%{transform:none}}
+.fdpp{animation:fdenter .7s ease-out}
+.fdpod{height:10px;border-radius:4px 4px 0 0;width:100%;margin-top:3px}
+.fdtn{font-size:10px;font-weight:900;text-align:center;border-radius:6px;padding:2px 3px;color:#fff;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fdempty{font-size:10px;color:#64748b;text-align:center;font-weight:700;line-height:1.3;padding:6px 0}
+.fdcrowd{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#0a1633;border:2px solid #1e293b;border-top:none;border-radius:0 0 14px 14px;padding:6px;margin-bottom:10px}
+.fdcr{display:flex;flex-wrap:wrap;gap:2px 3px;justify-content:center;align-content:flex-start}
+.fdcr .fde{font-size:22px}.fdcr .fdn{font-size:8px;max-width:34px}.fdcr .fdpp{width:34px}.fdmore{font-size:11px;font-weight:800;color:#fde68a;align-self:center}
+.fdpop{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-weight:900;font-size:13px;background:#fbbf24;color:#111;border-radius:999px;padding:3px 12px;white-space:nowrap;z-index:3}
+.fdx{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:200px;font-weight:900;color:#ef4444;background:rgba(0,0,0,.4);z-index:60;pointer-events:none}
+`}</style>
+    <canvas ref={canvasRef} style={{position:"fixed",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:50}}/>
+    {xf&&<div className="fdx">✕</div>}
+    {readOnly&&<div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:10,padding:"9px 14px",marginBottom:12,fontSize:13,color:C.textMid}}>Preview — guessing is turned off here.</div>}
+    {saveStatus==="saving"&&<div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:10,padding:"9px 14px",marginBottom:12,fontSize:12,color:C.textMid}}>⏳ Saving...</div>}
+    {saveStatus==="failed"&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:12,color:"#991b1b",fontWeight:700}}>⚠️ Didn't save. Check your connection and try again.</div>}
+    {loadErr&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:13,color:"#991b1b"}}>Couldn't load the game. Refresh and try again.</div>}
+    {!myTeam&&<div style={{background:"#fffbeb",border:"1px solid #fde68a",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:13,color:"#92400e"}}>You aren't on a team yet, so you can watch but not play. Ask your RVP to assign you to a team.</div>}
+    <div style={{display:"grid",gridTemplateColumns:wide?"minmax(0,1.3fr) minmax(0,1fr)":"1fr",gap:14,alignItems:"start"}}>
+      <div>
+        {canLog&&<div style={{...card,display:"flex",alignItems:"center",gap:10,padding:"9px 12px"}}>
+          <span style={{fontSize:30,lineHeight:1}}>{tgFdEmoji(av[me],false)}</span>
+          <div style={{flex:1,minWidth:0}}><b style={{fontSize:13,color:C.text}}>Your player{av[me]?"":": not picked yet"}</b><div style={{fontSize:12,color:C.textMid}}>You show on stage after your first activity.</div></div>
+          <button onClick={openPicker} style={{padding:"9px 12px",borderRadius:10,border:`2px solid ${C.teal}`,background:"white",color:C.text,fontWeight:800,fontSize:13,cursor:"pointer"}}>🙂 My player</button>
+        </div>}
+        {banner&&<div style={{background:banner.c,border:`2px solid ${banner.b}`,color:banner.t,borderRadius:12,padding:"11px 12px",marginBottom:10,fontWeight:800,fontSize:14,lineHeight:1.4,textAlign:"center"}}>{banner.x}</div>}
+        <div ref={teamsRef} style={{display:"flex",gap:8,marginBottom:10,scrollMarginTop:70}}>
+          {teamsM.length===0?<div style={{flex:1,textAlign:"center",color:C.textMid,fontSize:13}}>Log an activity to get your team into the game.</div>
+          :teamsM.map(t=><div key={t} style={{flex:1,minWidth:0,borderRadius:12,padding:"7px 10px",background:tcol(t),color:"white",display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,border:t===myTeam?"3px solid #fff":"3px solid transparent",boxShadow:t===myTeam?"0 0 0 2px "+tcol(t):"none",opacity:m&&(m.s[t]||0)>=3?.5:1}}>
+            <div style={{minWidth:0}}><div style={{fontSize:12.5,fontWeight:800,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{teamName(t)}</div><div style={{fontSize:11,fontWeight:800,letterSpacing:1}}>{[0,1,2].map(k=>k<(m?(m.s[t]||0):0)?"✕":"·").join(" ")}</div></div>
+            <div style={{fontSize:22,fontWeight:900,lineHeight:1}}>{m?(m.p[t]||0):0}</div></div>)}
+          {teamsM.length===1&&<div style={{flex:1,minWidth:0,borderRadius:12,padding:"7px 10px",background:"#475569",color:"white",fontSize:12.5,fontWeight:800,display:"flex",alignItems:"center"}}>Waiting for an opponent…</div>}
+        </div>
+        <div style={{background:"#111b2e",border:"2px solid #fbbf24",borderRadius:14,padding:12,textAlign:"center",fontWeight:800,fontSize:16,color:"white",marginBottom:10}}>
+          {bank?bank.q:"Log an activity to start the first round"}
+          <div style={{fontWeight:600,color:"#94a3b8",fontSize:12,marginTop:3}}>{m?"Round "+m.round+" · "+bank.ans.length+" answers · "+(phase==="over"?"ROUND OVER":phase==="steal"?"STEAL!":"in play"):"We surveyed 100 people. Name the top answers!"}</div></div>
+        <div className="fdstage">
+          {pop&&<div className="fdpop">{pop}</div>}
+          {sideOf(teamsM[0],true)}
+          <div className="fdbd">
+            {(bank?bank.ans:[0,1,2,3,4]).map((a,i)=>{const o=m&&(phase==="over"||m.open[i]);const who=m&&m.open[i];return <div key={i} className={"fdrow"+(o?" fdo":"")}><div className="fdcard"><div className="fdf">{i+1}</div><div className="fdb">{who?<i className="fddot" style={{background:tcol(who),padding:0}}/>:<i className="fddot" style={{background:"#9ca3af",padding:0}}/>}<span>{a.a||""}</span><i>{a.p||""}</i></div></div></div>;})}
+          </div>
+          {sideOf(teamsM[1],false)}
+        </div>
+        {hasCrowd&&<div className="fdcrowd">{crowdOf(teamsM[0])}{crowdOf(teamsM[1])}</div>}
+        {!hasCrowd&&<div style={{height:10}}/>}
+        <div style={{minHeight:22,textAlign:"center",fontWeight:800,fontSize:14,margin:"0 0 8px",color:msg?msg.c:C.textMid}}>{msg?msg.t:""}</div>
+        {canLog&&<div style={card}>
+          <div style={{fontSize:14,fontWeight:800,color:C.text,marginBottom:6}}>1️⃣ Log an activity to earn a guess</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
+            {TG_FEUD_ACTS.map(a=><button key={a} onClick={()=>logAct(a)} style={{textAlign:"left",padding:"9px 10px",border:"2px solid #e5e7eb",borderRadius:10,background:"white",fontSize:13,fontWeight:700,color:C.text,cursor:"pointer"}}>{(TG_SUMMIT_EMOJI[a]||"➕")+" "+a}</button>)}
+          </div>
+          <div style={{fontSize:12,color:C.textMid,marginTop:8,lineHeight:1.45}}>Everything you log earns <b>one guess</b>. Appt Set / Done and Training Appt Set / Done also go on your Scorecard.</div>
+        </div>}
+        {canLog&&<div style={{...card,opacity:canGuess?1:.55}}>
+          <div style={{fontSize:14,fontWeight:800,color:C.text,marginBottom:6}}>{phase==="steal"&&m&&m.stealer===myTeam?"2️⃣ 🔔 Your STEAL guess (right = every remaining point)":"2️⃣ Your guess"}</div>
+          <div style={{display:"flex",gap:8}}>
+            <input value={guess} onChange={e=>setGuess(e.target.value)} onKeyDown={e=>{if(e.key==="Enter") doGuess();}} disabled={!canGuess} maxLength={60} placeholder={canGuess?"Type your answer…":"Log an activity first…"} style={{flex:1,minWidth:0,padding:"12px",borderRadius:10,border:`2px solid ${C.border}`,fontSize:15}}/>
+            <button onClick={doGuess} disabled={!canGuess||!guess.trim()} style={{padding:"12px 18px",border:"none",borderRadius:10,background:"#fbbf24",color:"#111827",fontWeight:900,fontSize:14,cursor:canGuess?"pointer":"default"}}>Guess</button>
+          </div>
+        </div>}
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:6}}>Round activity</div>
+          {logs.length===0?<div style={{fontSize:13,color:C.textLight}}>Nothing yet. Log an activity to get started!</div>
+          :logs.map(e=><div key={e.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:`1px solid ${C.border}`,fontSize:13,color:C.text}}><span><span style={{display:"inline-block",width:9,height:9,borderRadius:"50%",background:tcol(e.t),marginRight:6}}/>{e.k}</span><span style={{color:C.textLight,whiteSpace:"nowrap"}}>{tgAgo(e.at)}</span></div>)}
+        </div>
+      </div>
+      <div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:8}}>⚔️ This week's matchups</div>
+          {matchRows.length===0?<div style={{fontSize:13,color:C.textMid}}>No matches yet. Teams are paired as each team logs its first activity.</div>
+          :matchRows.map(r=><div key={r.id} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 0",borderTop:`1px solid ${C.border}`,fontSize:13}}>
+            {r.teams.map((t,i)=><span key={t} style={{display:"contents"}}>{i>0&&<span style={{color:C.textLight,fontWeight:800}}>vs</span>}<span style={{flex:1,minWidth:0,textAlign:"center",borderRadius:8,padding:"5px 6px",background:tcol(t),color:"white",fontWeight:800,fontSize:12}}>{teamName(t)} <b>{r.p[t]||0}</b></span></span>)}
+            {r.teams.length===1&&<span style={{color:C.textLight,fontSize:12}}>waiting for an opponent</span>}
+            <span style={{color:C.textLight,fontSize:11,whiteSpace:"nowrap"}}>Rd {r.round}</span></div>)}
+        </div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:8}}>🏆 Standings this week</div>
+          {standRows.length===0?<div style={{fontSize:13,color:C.textMid}}>The first finished round puts a team on the board.</div>
+          :standRows.map((r,i)=><div key={r.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:`1px solid ${C.border}`,fontSize:13}}><b style={{width:18}}>{i+1}</b><span style={{flex:1,fontWeight:800,color:C.text}}><span style={{display:"inline-block",width:10,height:10,borderRadius:"50%",background:tcol(r.id),marginRight:6}}/>{teamName(r.id)}</span><span style={{color:C.textMid}}>{r.p} pts</span><b>{r.w} 🏆</b></div>)}
+          <div style={{fontSize:12,color:C.textMid,marginTop:8}}>A round win is worth a trophy. Resets every Monday.</div>
+        </div>
+        <div style={card}>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginBottom:4}}>📚 Question bank</div>
+          <div style={{fontSize:13,color:C.textMid,lineHeight:1.5}}>{totalQ} questions. They come up in random order and none repeat until every one has been used.</div>
+          {isAdmin&&<div style={{marginTop:10}}>
+            <button onClick={()=>{setShowAdmin(v=>!v);setAdminMsg("");}} style={{padding:"8px 12px",borderRadius:10,border:`1px solid ${showAdmin?C.navy:C.border}`,background:showAdmin?C.navy:"white",color:showAdmin?"white":C.textMid,fontSize:13,fontWeight:800,cursor:"pointer"}}>⚙️ Add a question</button>
+            {showAdmin&&<div style={{marginTop:10}}>
+              <div style={{fontSize:12,color:C.textMid,lineHeight:1.5,marginBottom:6}}>First line is the question. Then one answer per line: <b>Answer | points | other words to accept</b>. Add at least 3 answers. Points work best when they add up to about 100.</div>
+              <textarea value={newQ} onChange={e=>setNewQ(e.target.value)} rows={7} spellCheck={false} placeholder={"Name something people bring to a team meeting\nCoffee | 40 | coffee, latte\nNotebook | 30 | notebook, pen\nLaptop | 20 | laptop, computer\nSnacks | 10 | snack, donuts"} style={{width:"100%",boxSizing:"border-box",padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:13,fontFamily:"inherit"}}/>
+              <button onClick={addQuestion} style={{marginTop:8,padding:"10px 16px",borderRadius:10,border:"none",background:C.teal,color:"white",fontWeight:800,fontSize:14,cursor:"pointer"}}>Add question</button>
+              {adminMsg&&<div style={{fontSize:13,fontWeight:700,marginTop:8,color:adminMsg.startsWith("✓")?"#15803d":"#991b1b"}}>{adminMsg}</div>}
+            </div>}
+          </div>}
+        </div>
+      </div>
+    </div>
+    {pickOpen&&<div onClick={()=>setPickOpen(false)} style={{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(15,23,42,0.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,zIndex:1000}}>
+      <div onClick={e=>e.stopPropagation()} style={{width:"100%",maxWidth:360,maxHeight:"92vh",overflowY:"auto",background:"white",border:`2px solid ${C.teal}`,borderRadius:16,padding:14,boxShadow:"0 14px 40px rgba(0,0,0,0.35)"}}>
+        <div style={{fontSize:16,fontWeight:800,color:C.text}}>Choose your player</div>
+        <div style={{fontSize:12.5,color:C.textMid,marginBottom:8}}>Pick once and it's saved. Your whole team sees it, and you can change it any time.</div>
+        <div style={{fontSize:13,fontWeight:800,color:C.text,margin:"8px 0 5px"}}>Player</div>
+        <div style={{display:"flex",gap:8}}>
+          {[["f","Woman"],["m","Man"]].map(([k,l])=><button key={k} onClick={()=>setPickG(k)} style={{flex:1,padding:10,borderRadius:12,border:`2px solid ${pickG===k?C.teal:"#e5e7eb"}`,background:pickG===k?"#f0fdfa":"white",fontSize:14,fontWeight:800,color:C.text,cursor:"pointer"}}><span style={{display:"block",fontSize:30,lineHeight:1.2}}>{tgFdEmoji({g:k,t:pickT},false)}</span>{l}</button>)}
+        </div>
+        <div style={{fontSize:13,fontWeight:800,color:C.text,margin:"12px 0 5px"}}>Skin tone</div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8}}>
+          {TG_CLIMBER_TONES.map(([l,t])=><button key={l} onClick={()=>setPickT(t)} style={{padding:"8px 4px",borderRadius:12,border:`2px solid ${pickT===t?C.teal:"#e5e7eb"}`,background:pickT===t?"#f0fdfa":"white",cursor:"pointer",color:C.text}}><span style={{display:"block",fontSize:32,lineHeight:1.2}}>{tgFdEmoji({g:pickG,t},false)}</span><span style={{fontSize:11,color:C.textMid}}>{l}</span></button>)}
+        </div>
+        <div style={{display:"flex",alignItems:"center",gap:12,background:"#f8fafc",borderRadius:12,padding:"10px 12px",marginTop:12}}>
+          <span style={{fontSize:42,lineHeight:1}}>{tgFdEmoji({g:pickG,t:pickT},false)}</span>
+          <div><b style={{fontSize:13}}>This is you on the stage</b><div style={{fontSize:12,color:C.textMid}}>Cheers when your team scores!</div></div>
+        </div>
+        <div style={{display:"flex",gap:8,marginTop:12}}>
+          <button onClick={()=>setPickOpen(false)} style={{flex:1,padding:"11px 12px",borderRadius:10,border:"1px solid #d1d5db",background:"white",color:C.textMid,fontWeight:800,fontSize:13,cursor:"pointer"}}>Cancel</button>
+          <button onClick={saveAvatar} style={{flex:2,padding:"11px 12px",borderRadius:10,border:"none",background:C.teal,color:"white",fontWeight:800,fontSize:14,cursor:"pointer"}}>Save my player</button>
+        </div>
+      </div>
+    </div>}
+  </div>;
+}
+
 function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
   const st=useTgSettings();
   const game=tgGameOf(st);
@@ -14785,6 +15316,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {opt("pie","🥧","Team Pie","Everyone has a pie with a wedge for each kind of income-producing activity. Fill the whole pie to join the Pie Club. The team with the most wedges wins the week.")}
       {opt("wheel","🎡","Team Wheel","Tap what you did to earn a turn, then spin the wheel or solve the puzzle. Pick a letter and earn game money for every copy in the puzzle. Solve the puzzle for a bonus. The team with the most money wins the week.")}
       {opt("monopoly","🎩","Team Monopoly","Everything you log moves your token around the board: Life Apps, investments, recruits, calls, contacts and appointments. Buy properties, build houses and hotels, collect rent, and watch out for Jail.")}
+      {opt("feud","🎤","Team Feud","Teams face off on the same survey board. Log an activity to earn a guess. Three team strikes and the other team gets a steal. Every team member shows on the stage.")}
       {opt("off","⏸️","No game this week","Team Games is hidden from the menu until you turn a game back on.")}
       {pickG==="race"&&<div style={{margin:"4px 0 10px"}}><div style={{fontSize:12,fontWeight:700,color:C.textMid,marginBottom:3}}>Finish line (points per team member, 1 per call, 1 per contact, 5 per appt set, 10 per appt done)</div><input type="number" min="10" max="1000" value={pickFinish} onChange={e=>setPickFinish(e.target.value)} style={{padding:"8px 10px",borderRadius:8,border:`1px solid ${C.border}`,fontSize:13,width:120}}/></div>}
       <label style={{display:"flex",gap:9,fontSize:13,margin:"10px 0",alignItems:"center",cursor:"pointer",color:C.text}}><input type="checkbox" checked={announce} onChange={e=>setAnnounce(e.target.checked)}/> Show everyone a “New game this week” banner when I switch</label>
@@ -14809,7 +15341,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       <div style={{display:"flex",gap:8,alignItems:"center"}}><TgSoundBtn/><button onClick={()=>{const nv=!howOpen;setHowOpen(nv);if(!nv) tgHowSet(game,uid,true);else tgHowSet(game,uid,false);}} aria-label="How to play" title="How to play" style={{background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.5)",color:"white",borderRadius:999,width:34,height:34,fontWeight:900,fontSize:16,cursor:"pointer"}}>?</button></div>
     </div>
     <TgHowTo game={game} uid={uid} open={howOpen} setOpen={setHowOpen}/>
-    {scSync&&!readOnly&&(game==="wheel"||game==="summit"||game==="pie")&&<div style={{fontSize:12.5,color:C.textMid,background:"#f0fdfa",border:`1px solid ${C.teal}44`,borderRadius:10,padding:"7px 11px",marginBottom:12,lineHeight:1.45}}>📅 <b style={{color:C.text}}>Appt Set</b> and ✅ <b style={{color:C.text}}>Appt Done</b> taps here also add to your <b style={{color:C.text}}>Scorecard</b>. Log them here only so they don't count twice.</div>}
+    {scSync&&!readOnly&&(game==="wheel"||game==="summit"||game==="pie"||game==="feud")&&<div style={{fontSize:12.5,color:C.textMid,background:"#f0fdfa",border:`1px solid ${C.teal}44`,borderRadius:10,padding:"7px 11px",marginBottom:12,lineHeight:1.45}}>📅 <b style={{color:C.text}}>Appt Set</b>, ✅ <b style={{color:C.text}}>Appt Done</b>, <b style={{color:C.text}}>Training Appt Set</b> and <b style={{color:C.text}}>Training Appt Done</b> taps here also add to your <b style={{color:C.text}}>Scorecard</b>. Log them here only so they don't count twice.</div>}
     {game==="monopoly"&&isSuper&&<div style={{marginBottom:12}}>
       <button onClick={()=>{setRsOpen(v=>!v);setRsMsg("");}} style={{padding:"8px 14px",borderRadius:10,border:`1px solid ${rsOpen?"#b91c1c":C.border}`,background:rsOpen?"#b91c1c":"white",color:rsOpen?"white":C.textMid,fontSize:13,fontWeight:800,cursor:"pointer"}}>🔄 Restart the game (admin only)</button>
       {rsOpen&&<div style={{...card,marginTop:10,border:"1px solid #fecaca",background:"#fef2f2"}}>
@@ -14824,7 +15356,7 @@ function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
       {!rsOpen&&monoRs&&<button onClick={undoRestartMono} style={{marginLeft:8,padding:"8px 12px",borderRadius:10,border:`1px solid ${C.border}`,background:"white",color:C.textMid,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Undo restart</button>}
       {rsMsg&&<div style={{fontSize:13,color:rsMsg.startsWith("✓")?"#15803d":"#991b1b",fontWeight:700,marginTop:8}}>{rsMsg}</div>}
     </div>}
-    <TgBoundary key={game}>{game==="wheel"?<WheelGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="pie"?<PieGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
+    <TgBoundary key={game}>{game==="wheel"?<WheelGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="pie"?<PieGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="feud"?<FeudGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="monopoly"?<MonopolyGame data={data} colors={colors} readOnly={readOnly} me={session&&session.id} onUpdateData={onUpdateData} restart={monoRs}/>:game==="summit"?<SummitGame session={session} data={data} readOnly={readOnly} colors={colors} scSync={scSync} onUpdateData={onUpdateData}/>:game==="race"?<RaceGame data={data} colors={colors} finishPer={finishPer} readOnly={readOnly} canReset={isSuper} myTeam={tgMyTeam(session,data)}/>:<BingoGame session={session} data={data} db={dbProp||db} readOnly={readOnly} colors={colors}/>}</TgBoundary>
   </div>;
 }
 
