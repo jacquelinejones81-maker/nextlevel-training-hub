@@ -12184,10 +12184,15 @@ function tgScKeyFor(act){
   return null;
 }
 // delta +1 adds to today; -1 takes one off the day the entry was made. Returns true if the Scorecard was updated.
-function tgScBump(data,onUpdateData,uid,key,delta,atIso){
+// Always work from the LATEST app data (a getter), never a copy captured before an await: a stale copy
+// can overwrite other people's saves, and other people's stale saves can erase this one.
+const tgScLatest={data:null,upd:null};
+const tgScPending=[];
+function tgScBump(data0,onUpdateData,uid,key,delta,atIso,opId){
   try{
+    const data=typeof data0==="function"?data0():data0;
     if(!data||typeof onUpdateData!=="function"||!uid||!key) return false;
-    const when=delta<0&&atIso?new Date(atIso):new Date();
+    const when=atIso?new Date(atIso):new Date();
     const wk=getWeekStart(when),day=localDateStr(when);
     const sc=data.scorecards||{},mine=sc[uid]||{},wkd=mine[wk]||{contacts:0,apptSet:0,apptDone:0,days:{}},days=wkd.days||{};
     const entry=days[day]||{committed:{},actual:{}};
@@ -12195,12 +12200,31 @@ function tgScBump(data,onUpdateData,uid,key,delta,atIso){
     if(delta<0&&prev<=0) return false;
     const val=Math.max(0,prev+delta);
     let gl=((entry.gameLog||{})[key]||[]).slice();
-    if(delta>0) gl.push({id:Date.now(),n:1});
+    if(delta>0&&opId&&gl.some(x=>x&&x.id===opId)) return true; // already applied (checked again later to survive overwritten saves)
+    if(delta>0) gl.push({id:opId||Date.now(),n:1});
     else{const l=gl[gl.length-1];if(l){const n=Number(l.n)||0;if(n<=1) gl.pop();else gl[gl.length-1]={...l,n:n-1};}}
     const newDays={...days,[day]:{...entry,actual:{...(entry.actual||{}),[key]:val},gameLog:{...(entry.gameLog||{}),[key]:gl}}};
     onUpdateData({...data,scorecards:{...sc,[uid]:{...mine,[wk]:{...wkd,days:newDays}}}});
     return true;
   }catch(e){console.warn("scorecard sync failed",e);return false;}
+}
+
+// Adds +1 to the Scorecard for a game activity, then double-checks twice (at ~7s and ~20s) that the save really stuck.
+// The hub keeps all scorecards in one shared document, so two people saving at the same moment can erase each other's change;
+// if ours went missing it is put back (it never adds twice: each add carries its own id).
+function tgScSync(data,onUpdateData,uid,key){
+  const id="g"+Date.now()+"-"+Math.random().toString(36).slice(2,6),atIso=new Date().toISOString();
+  const latest=()=>tgScLatest.data||(typeof data==="function"?data():data);
+  const upd=()=>tgScLatest.upd||onUpdateData;
+  const apply=()=>tgScBump(latest,upd(),uid,key,1,atIso,id);
+  apply();
+  const rec={uid,key,timers:[]};
+  [7000,20000].forEach(ms=>rec.timers.push(setTimeout(()=>{try{apply();}catch(e){}},ms)));
+  tgScPending.push(rec);if(tgScPending.length>40) tgScPending.shift();
+}
+// Undo within those seconds must stop the re-check, or it would put the count back
+function tgScCancel(uid,key){
+  for(let i=tgScPending.length-1;i>=0;i--){const r=tgScPending[i];if(r.uid===uid&&r.key===key){r.timers.forEach(clearTimeout);tgScPending.splice(i,1);break;}}
 }
 
 // ── GAME SOUNDS (made in the browser with Web Audio, no files to load). On by default; each person can mute with the 🔊 button, saved on their device. ──
@@ -13147,7 +13171,7 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
       return next;
     });
     if(snd) tgPlay(snd);
-    if(mir) tgScBump(data,onUpdateData,me,scKey,1);
+    if(mir) tgScSync(data,onUpdateData,me,scKey);
   };
   const doUndo=async(id)=>{
     let gone=null;
@@ -13157,7 +13181,7 @@ function SummitGame({session,data,readOnly=false,colors={},scSync=true,onUpdateD
       gone=e;
       return {...cur,log:cur.log.filter(x=>x.id!==id),updatedAt:new Date().toISOString()};
     });
-    if(gone&&gone.sc&&onUpdateData) tgScBump(data,onUpdateData,gone.ownerId||me,tgScKeyFor(gone.activity),-1,gone.at);
+    if(gone&&gone.sc&&onUpdateData){tgScCancel(gone.ownerId||me,tgScKeyFor(gone.activity));tgScBump(()=>tgScLatest.data||data,onUpdateData,gone.ownerId||me,tgScKeyFor(gone.activity),-1,gone.at);}
   };
   const avOf=(id)=>tgClimberEmoji(id&&d.av&&d.av[id]);
   const openPicker=()=>{const cur=d.av&&d.av[me];if(cur){setPickG(cur.g==="m"?"m":"f");setPickT(Number(cur.t)||0);setPickF(cur.f?1:0);}setPickOpen(true);};
@@ -13992,7 +14016,7 @@ function PieGame({session,data,readOnly=false,colors={},scSync=true,onUpdateData
       return next;
     });
     if(snd) tgPlay(snd);
-    if(mir) tgScBump(data,onUpdateData,me,scKey,1);
+    if(mir) tgScSync(data,onUpdateData,me,scKey);
   };
   const doUndo=async(id)=>{
     let gone=null;
@@ -14002,7 +14026,7 @@ function PieGame({session,data,readOnly=false,colors={},scSync=true,onUpdateData
       gone=e;
       return {...cur,log:cur.log.filter(x=>x.id!==id),updatedAt:new Date().toISOString()};
     });
-    if(gone&&gone.sc&&onUpdateData) tgScBump(data,onUpdateData,gone.ownerId||me,tgScKeyFor(gone.activity),-1,gone.at);
+    if(gone&&gone.sc&&onUpdateData){tgScCancel(gone.ownerId||me,tgScKeyFor(gone.activity));tgScBump(()=>tgScLatest.data||data,onUpdateData,gone.ownerId||me,tgScKeyFor(gone.activity),-1,gone.at);}
   };
   const ev=d.week===week?d.lastEvent:null;
   useEffect(()=>{
@@ -14433,7 +14457,7 @@ function WheelGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDa
     });
     busyRef.current=false;
     if(!ok) return;
-    {const scKey=tgScKeyFor(act);if(scSync&&scKey&&onUpdateData&&!readOnly) tgScBump(data,onUpdateData,me,scKey,1);}
+    {const scKey=tgScKeyFor(act);if(scSync&&scKey&&onUpdateData&&!readOnly) tgScSync(data,onUpdateData,me,scKey);}
     tgPlay("click");
     setMsg({t:"✅ "+act+" logged! Now choose your turn: spin the wheel or solve the puzzle.",k:"ok"});
   };
@@ -14973,7 +14997,7 @@ function FeudGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDat
     busyRef.current=false;
     if(ok){
       const k=tgScKeyFor(act);
-      if(scSync&&k&&onUpdateData&&!readOnly) tgScBump(data,onUpdateData,me,k,1);
+      if(scSync&&k&&onUpdateData&&!readOnly) tgScSync(data,onUpdateData,me,k);
       tgPlay("click");
       setMsg(locked?{t:"Activity logged. Your team is locked out this round, so no guess.",c:"#92400e"}:{t:(first?"🎉 You're on the stage! ":"")+"You earned a guess. Type your answer below.",c:"#15803d"});
       if(first&&!av[me]) setPickOpen(true);
@@ -15241,6 +15265,7 @@ function FeudGame({session,data,readOnly=false,colors={},scSync=true,onUpdateDat
 }
 
 function TeamGames({session,data,db:dbProp,readOnly=false,onUpdateData=null}){
+  tgScLatest.data=data;tgScLatest.upd=onUpdateData;
   const st=useTgSettings();
   const game=tgGameOf(st);
   const uid=session?.id;
